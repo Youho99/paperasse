@@ -12,7 +12,7 @@ livre des recettes, URSSAF, admin checklist. Public GitHub repo.
   - gapless yearly numbering shared by invoices and credit notes, issue dates never go back in time;
   - seller/buyer info is snapshotted at issue time; archived PDF + SHA-256.
 - Money is `Decimal`, stored as text. Never float for amounts.
-- Yearly figures (rates, thresholds) live only in `paperasse/rules.py`.
+- Yearly figures: defaults in `paperasse/rules.py` (bump `DEFAULTS_YEAR` when re-checked), user overrides via `paperasse/figures.py`. Always read thresholds/legal rate through `figures`, never `rules` directly.
 - App binds to localhost only (`.streamlit/config.toml`).
 - Keep README in sync with behavior changes.
 

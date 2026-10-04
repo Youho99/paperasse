@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from . import db, rules
+from . import db, figures, rules
 from .mail import Draft, _signature
 from .money import fmt_date, fmt_eur, parse_date, round_cents
 
@@ -29,18 +29,10 @@ class Penalties:
         return self.interest + self.recovery_fee
 
 
-def legal_rate(on: date) -> tuple[float, bool]:
-    """Legal interest rate in force on that date. Falls back to the latest known one."""
-    key = (on.year, 1 if on.month <= 6 else 2)
-    if key in rules.LEGAL_INTEREST_RATES:
-        return rules.LEGAL_INTEREST_RATES[key], True
-    return rules.LEGAL_INTEREST_RATES[max(rules.LEGAL_INTEREST_RATES)], False
-
-
 def penalties(doc, today: date | None = None) -> Penalties:
     today = today or date.today()
     days = max((today - doc.due_date).days, 0)
-    base, known = legal_rate(doc.due_date)
+    base, known = figures.legal_rate(doc.due_date)
     rate = base * rules.LATE_PENALTY_MULTIPLIER
     interest = round_cents(doc.balance * Decimal(str(rate)) / 100 * days / 365) if days else Decimal("0")
     fee = Decimal(rules.RECOVERY_FEE) if days and doc.buyer.get("kind") == "company" else Decimal("0")

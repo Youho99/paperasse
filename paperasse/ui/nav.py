@@ -1,7 +1,7 @@
 """Page registry, shared by app.py and by buttons that jump to another page."""
 import streamlit as st
 
-from . import (account_page, backup_page, bank_page, checklist_page, clients_page, dashboard, documents_page, ledger_page,
+from . import (account_page, backup_page, bank_page, checklist_page, figures_page, clients_page, dashboard, documents_page, ledger_page,
                quotes_page)
 
 DASHBOARD = st.Page(dashboard.render, title="Tableau de bord", icon=":material/dashboard:", url_path="dashboard",
@@ -13,11 +13,12 @@ LEDGER = st.Page(ledger_page.render, title="Recettes & URSSAF", icon=":material/
 BANK = st.Page(bank_page.render, title="Import bancaire", icon=":material/upload_file:", url_path="banque")
 CHECKLIST = st.Page(checklist_page.render, title="Obligations", icon=":material/checklist:", url_path="obligations")
 BACKUP = st.Page(backup_page.render, title="Sauvegarde & clôture", icon=":material/backup:", url_path="sauvegarde")
+FIGURES = st.Page(figures_page.render, title="Taux & seuils", icon=":material/percent:", url_path="taux")
 ACCOUNT = st.Page(account_page.render, title="Mon compte", icon=":material/person:", url_path="compte")
 
 PAGES = {
     "": [DASHBOARD, INVOICES, QUOTES, CLIENTS, LEDGER, BANK],
-    "Administratif": [CHECKLIST, BACKUP, ACCOUNT],
+    "Administratif": [CHECKLIST, FIGURES, BACKUP, ACCOUNT],
 }
 
 

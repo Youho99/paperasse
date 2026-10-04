@@ -10,7 +10,7 @@ from datetime import date
 from decimal import Decimal
 
 from . import account as account_mod
-from . import db, documents, rules
+from . import db, documents, figures, rules
 from .money import MONTHS_FR, fmt_eur, parse_date, round_cents
 
 
@@ -157,7 +157,7 @@ class TaxSummary:
 def tax_summary(year: int, acc: account_mod.Account | None = None) -> TaxSummary:
     """What to report on the 2042-C-PRO (filed in spring of year + 1)."""
     acc = acc or account_mod.load()
-    cat = rules.CATEGORIES[acc.category]
+    cat = figures.category(acc.category)
     ca = sum((e.amount for e in entries(year)), Decimal("0"))
     allowance = max(round_cents(ca * Decimal(cat.abatement) / 100), Decimal(rules.MIN_ABATEMENT))
     taxable = max(ca - allowance, Decimal("0"))
@@ -174,7 +174,7 @@ class Alert:
 def alerts(today: date | None = None) -> list[Alert]:
     today = today or date.today()
     acc = account_mod.load()
-    cat = rules.CATEGORIES[acc.category]
+    cat = figures.category(acc.category)
     out: list[Alert] = []
 
     problems = acc.problems()

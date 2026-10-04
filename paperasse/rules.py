@@ -3,6 +3,8 @@
 These numbers change over time: check them yearly on urssaf.fr / impots.gouv.fr.
 Last checked: October 2026.
 """
+
+DEFAULTS_YEAR = 2026  # the figures below were checked for this year (see figures.stale())
 from dataclasses import dataclass
 
 VAT_EXEMPTION_TEXT = "TVA non applicable, art. 293 B du CGI"

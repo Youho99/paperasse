@@ -90,7 +90,7 @@ L'app n'écoute que sur `localhost` : elle n'est pas accessible depuis le résea
 ## Limites connues
 
 - Pensé pour une micro-entreprise **en franchise de TVA**, qui vend des **prestations de services** en euros.
-- Les taux URSSAF et les seuils sont ceux de 2026. Ils sont modifiables dans « Mon compte » ; vérifie-les chaque année.
+- Les taux et seuils évoluent (chaque semestre ou chaque année). Paperasse te prévient quand un chiffre est à revérifier, et la page « Taux & seuils » donne la marche à suivre et permet de les corriger sans toucher au code.
 - Le XML est validé contre le schéma (XSD), mais pas contre les règles métier (schematron). Sans n° de TVA intracommunautaire, la règle EN 16931 `BR-E-02` peut être signalée par une plateforme : demande ce numéro (c'est gratuit) et ajoute-le dans « Mon compte ».
 - Paperasse **n'est pas une plateforme agréée**. Pour recevoir (dès 2026) puis émettre (dès 2027) des factures électroniques, il faut s'inscrire sur une plateforme agréée. Les PDF Factur-X générés peuvent y être déposés.
 

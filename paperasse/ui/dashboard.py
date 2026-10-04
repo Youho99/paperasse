@@ -3,11 +3,17 @@ from decimal import Decimal
 
 import streamlit as st
 
-from paperasse import account, clients, config, documents, ledger, quotes, recurring
+from paperasse import account, clients, config, documents, figures, ledger, quotes, recurring
 from paperasse.money import fmt_eur
 from paperasse.ui import charts
 
 ALERT_RENDERERS = {"error": st.error, "warning": st.warning, "info": st.info, "success": st.success}
+
+
+def nav_page(name: str):
+    from paperasse.ui import nav  # local import: nav imports this module
+
+    return getattr(nav, name)
 
 
 def _open(doc_id: int) -> None:
@@ -140,7 +146,16 @@ def render():
         st.success("Rien à faire pour le moment.", icon=":material/check_circle:")
 
     alerts = ledger.alerts(today)
-    if alerts:
+    stale = figures.stale(today)
+    if alerts or stale:
         st.subheader("À surveiller")
+    if stale:
+        with st.container(border=True):
+            st.markdown("**:material/update: Chiffres à mettre à jour**")
+            for message in stale:
+                st.markdown(f"- {message}")
+            st.page_link(nav_page("FIGURES"), label="Ouvrir Taux & seuils (avec la marche à suivre)",
+                         icon=":material/arrow_forward:")
+    if alerts:
         for alert in alerts:
             ALERT_RENDERERS[alert.level](alert.message)

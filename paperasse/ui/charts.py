@@ -8,7 +8,7 @@ import streamlit as st
 
 from paperasse.money import fmt_eur
 
-from paperasse import ledger, rules
+from paperasse import figures, ledger
 
 COLOR = "#6366F1"
 # Vega expressions for French formatting (Vega's default locale is English)
@@ -46,7 +46,7 @@ def build_cumulative_vs_threshold(year: int, category: str, height: int = 260) -
     df = pd.DataFrame({"Date": days, "Cumul": daily.cumsum().values})
     df["Montant"] = [fmt_eur(v) for v in df["Cumul"]]
     df["Jour"] = df["Date"].dt.strftime("%d/%m/%Y")
-    threshold = rules.CATEGORIES[category].vat_threshold
+    threshold = figures.category(category).vat_threshold
     line = alt.Chart(df).mark_line(color=COLOR, strokeWidth=2, interpolate="step-after").encode(
         x=alt.X("Date:T", title=None, axis=alt.Axis(labelExpr=MONTH_AXIS, tickCount="month", grid=False)),
         y=alt.Y("Cumul:Q", title=None, scale=alt.Scale(domain=[0, max(threshold * 1.05, df["Cumul"].max())]),
