@@ -46,3 +46,13 @@ def test_full_app_navigation(make_draft):
     """The real entry point with st.navigation renders."""
     at = AppTest.from_file("../app.py", default_timeout=60).run()
     assert not at.exception
+
+
+def test_issued_invoice_view(make_draft):
+    invoice = documents.issue(make_draft(), date(2026, 10, 3))
+    documents.add_payment(invoice.id, date(2026, 10, 3), "100", "transfer")
+    at = AppTest.from_string("from paperasse.ui import documents_page\ndocuments_page.render()", default_timeout=30)
+    at.session_state["doc_id"] = invoice.id
+    at.run()
+    assert not at.exception
+    assert any("Préparer l'email" in e.label for e in at.expander)

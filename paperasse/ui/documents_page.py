@@ -3,8 +3,9 @@ from decimal import Decimal
 
 import streamlit as st
 
-from paperasse import account, clients, config, documents, rules
+from paperasse import account, clients, config, documents, mail, rules
 from paperasse.money import fmt_eur, period_label
+from paperasse.ui.widgets import email_panel
 
 UNIT_LABELS = {k: v[0] for k, v in rules.UNITS.items()}
 UNIT_KEYS = {v: k for k, v in UNIT_LABELS.items()}
@@ -169,6 +170,8 @@ def _render_issued(doc: documents.Document):
         st.error("Le PDF archivé est manquant ou a été modifié depuis son émission !")
 
     st.subheader("Envoi au client")
+    with st.expander("Préparer l'email", icon=":material/mail:", expanded=doc.sent_on is None):
+        email_panel(doc, mail.invoice_draft(doc), f"mail_{doc.id}")
     if doc.sent_on:
         c1, c2 = st.columns([3, 1], vertical_alignment="center")
         c1.markdown(f":material/mark_email_read: Envoyée le **{doc.sent_on:%d/%m/%Y}**")
