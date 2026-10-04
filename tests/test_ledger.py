@@ -11,7 +11,7 @@ def test_due_declaration_can_be_marked_done(make_draft):
     due = ledger.due_declarations(today)
     september = next(p for p in due if p.key == "2026-09")
     assert str(september.turnover) == "350.00"
-    ledger.mark_declared(september, today)
+    ledger.mark_declared(september.key, today, september.turnover)
     assert all(p.key != "2026-09" for p in ledger.due_declarations(today))
     assert next(p for p in ledger.declaration_periods(2026) if p.key == "2026-09").status(today) == "Déclarée"
     ledger.unmark_declared("2026-09")
@@ -30,3 +30,14 @@ def test_migration_from_v1_keeps_data():
         assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
         assert conn.execute("SELECT name FROM clients").fetchone()[0] == "Old"
         conn.execute("SELECT * FROM declarations")
+
+
+def test_declared_without_details_and_no_presumption(my_account):
+    today = date(2026, 10, 4)
+    periods = {p.key: p for p in ledger.declaration_periods(2026)}
+    assert periods["2026-05"].status(today) == "Non renseignée"  # past, no info: not "late"
+    assert periods["2026-09"].status(today) == "À déclarer"
+    assert periods["2026-10"].status(today) == "En cours"
+    ledger.mark_declared("2026-05")  # no date, no amount
+    may = next(p for p in ledger.declaration_periods(2026) if p.key == "2026-05")
+    assert may.status(today) == "Déclarée" and may.declared_on is None and may.declared_amount is None

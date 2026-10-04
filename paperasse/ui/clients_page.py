@@ -1,35 +1,19 @@
+from decimal import Decimal
+
 import streamlit as st
 
-from paperasse import clients
+from paperasse import clients, recurring, rules
+from paperasse.money import fmt_eur, fmt_qty
+from paperasse.validators import format_siren
 
-NEW = "new"
+KINDS = {"company": "Professionnel", "individual": "Particulier"}
+UNIT_LABELS = {k: v[0] for k, v in rules.UNITS.items()}
 
 
-def render():
-    st.title("Clients")
-    show_archived = st.toggle("Afficher les clients archivés")
-    all_clients = clients.list_clients(include_archived=show_archived)
-
-    if all_clients:
-        st.dataframe(
-            [{"Nom": c.name, "Ville": c.city, "SIREN": c.siren, "Email": c.email,
-              "Archivé": "oui" if c.archived else ""} for c in all_clients],
-            hide_index=True, width="stretch",
-        )
-
-    options = [NEW] + [c.id for c in all_clients]
-    by_id = {c.id: c for c in all_clients}
-    choice = st.selectbox(
-        "Client à modifier", options,
-        format_func=lambda o: "➕ Nouveau client" if o == NEW else by_id[o].name,
-    )
-    client = clients.Client(name="") if choice == NEW else by_id[choice]
-
-    with st.form(f"client_{choice}"):
-        client.kind = st.radio("Type", ["company", "individual"], ["company", "individual"].index(client.kind),
-                               format_func={"company": "Professionnel", "individual": "Particulier"}.get,
-                               horizontal=True)
-        client.name = st.text_input("Raison sociale / nom", client.name)
+def _client_form(client: clients.Client, key: str) -> None:
+    with st.form(key, border=False):
+        client.kind = st.segmented_control("Type", list(KINDS), default=client.kind, format_func=KINDS.get) or client.kind
+        client.name = st.text_input("Raison sociale / nom *", client.name)
         client.address_line1 = st.text_input("Adresse", client.address_line1)
         client.address_line2 = st.text_input("Complément d'adresse", client.address_line2)
         c1, c2, c3 = st.columns([1, 2, 1])
@@ -41,26 +25,137 @@ def render():
         client.vat_number = c2.text_input("N° TVA intracommunautaire", client.vat_number)
         client.email = st.text_input("Email", client.email)
         client.notes = st.text_area("Notes internes", client.notes)
-        if st.form_submit_button("Enregistrer", type="primary"):
+        if st.form_submit_button("Enregistrer", type="primary", icon=":material/save:"):
             if not client.name.strip():
                 st.error("Le nom est obligatoire.")
-            else:
-                clients.save(client)
-                st.toast("Client enregistré", icon=":material/check:")
-                st.rerun()
+                return
+            st.session_state["client_id"] = clients.save(client)
+            st.rerun()
 
-    if choice != NEW:
+
+@st.dialog("Nouveau client", width="large")
+def _new_client_dialog():
+    _client_form(clients.Client(name=""), "new_client")
+
+
+@st.dialog("Modifier le client", width="large")
+def _edit_client_dialog(client_id: int):
+    _client_form(clients.get(client_id), f"edit_client_{client_id}")
+
+
+@st.dialog("Facturation récurrente", width="large")
+def _rule_dialog(client_id: int, rule_id: int | None = None):
+    rule = next((r for r in recurring.list_rules(client_id) if r.id == rule_id), None) or recurring.Rule(
+        client_id=client_id, description="")
+    st.caption("Chaque mois, Paperasse te rappelle de faire cette facture et la pré-remplit. "
+               "Tu la relis et tu l'émets toi-même : rien n'est envoyé automatiquement.")
+    with st.form("rule_form", border=False):
+        rule.description = st.text_input("Désignation *", rule.description)
+        c1, c2, c3 = st.columns(3)
+        qty = c1.number_input("Quantité", 0.0, value=float(rule.quantity), step=0.5)
+        unit = c2.selectbox("Unité", list(UNIT_LABELS), list(UNIT_LABELS).index(rule.unit), format_func=UNIT_LABELS.get)
+        price = c3.number_input("Prix unitaire HT (€)", 0.0, value=float(rule.unit_price), step=10.0, format="%.2f")
+        modes = list(recurring.PERIOD_MODES)
+        rule.period_mode = st.radio("La facture porte sur", modes, modes.index(rule.period_mode),
+                                    format_func=recurring.PERIOD_MODES.get)
+        rule.remind_day = st.number_input("Me le rappeler à partir du jour", 1, 28, rule.remind_day,
+                                          help="Jour du mois à partir duquel le rappel apparaît dans « À faire ».")
+        rule.active = st.toggle("Active", rule.active)
+        if st.form_submit_button("Enregistrer", type="primary", icon=":material/save:"):
+            if not rule.description.strip() or price <= 0 or qty <= 0:
+                st.error("Désignation, quantité et prix sont obligatoires.")
+                return
+            rule.quantity, rule.unit, rule.unit_price = Decimal(str(qty)), unit, Decimal(str(price))
+            recurring.save_rule(rule)
+            st.rerun()
+
+
+def _client_card(client: clients.Client) -> None:
+    with st.container(border=True):
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.markdown(f"#### :material/apartment: {client.name}")
+            st.space("stretch")
+            if st.button("Modifier", icon=":material/edit:", key="edit_client"):
+                _edit_client_dialog(client.id)
+            if st.button("Désarchiver" if client.archived else "Archiver", icon=":material/archive:"):
+                client.archived = not client.archived
+                clients.save(client)
+                st.rerun()
+            if st.button("Supprimer", icon=":material/delete:", help="Impossible si le client a des factures."):
+                try:
+                    clients.delete(client.id)
+                    st.session_state.pop("client_id", None)
+                    st.rerun()
+                except ValueError as err:
+                    st.error(str(err))
+
+        address = ", ".join(x for x in [client.address_line1, client.address_line2,
+                                        f"{client.postcode} {client.city}".strip()] if x)
+        info = [
+            ("Type", KINDS[client.kind]),
+            ("Adresse", address + ("" if client.country_code == "FR" else f" ({client.country_code})")),
+            ("SIREN", format_siren(client.siren)),
+            ("N° TVA", client.vat_number),
+            ("Email", client.email),
+            ("Notes", client.notes),
+        ]
+        for label, value in info:
+            c1, c2 = st.columns([1, 4])
+            c1.caption(label)
+            c2.markdown(value or ":gray[—]")
         problems = client.problems()
         if problems:
             st.warning("Ce client ne pourra pas être facturé tant que :\n\n- " + "\n- ".join(problems))
-        c1, c2 = st.columns(2)
-        if c1.button("Désarchiver" if client.archived else "Archiver"):
-            client.archived = not client.archived
-            clients.save(client)
-            st.rerun()
-        if c2.button("Supprimer", help="Impossible si le client a des factures."):
-            try:
-                clients.delete(client.id)
-                st.rerun()
-            except ValueError as err:
-                st.error(str(err))
+
+    with st.container(border=True):
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.markdown("#### :material/event_repeat: Facturation récurrente")
+            st.space("stretch")
+            if st.button("Ajouter une règle", icon=":material/add:"):
+                _rule_dialog(client.id)
+        client_rules = recurring.list_rules(client.id)
+        if not client_rules:
+            st.caption("Aucune règle. Exemple : « tous les mois, facturer 350 € de prestation ».")
+        for rule in client_rules:
+            with st.container(horizontal=True, vertical_alignment="center"):
+                status = "" if rule.active else " · :gray[en pause]"
+                st.markdown(
+                    f"Tous les mois : **{rule.description}** — {fmt_qty(rule.quantity)} {UNIT_LABELS[rule.unit]} × "
+                    f"{fmt_eur(rule.unit_price)} = **{fmt_eur(rule.amount)}** "
+                    f"({'mois précédent' if rule.period_mode == 'previous_month' else 'mois en cours'}, "
+                    f"rappel dès le {rule.remind_day}){status}"
+                )
+                st.space("stretch")
+                if st.button("Modifier", icon=":material/edit:", key=f"edit_rule_{rule.id}", type="tertiary"):
+                    _rule_dialog(client.id, rule.id)
+                if st.button("Supprimer", icon=":material/delete:", key=f"del_rule_{rule.id}", type="tertiary"):
+                    recurring.delete_rule(rule.id)
+                    st.rerun()
+
+
+def render():
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.title("Clients")
+        st.space("stretch")
+        if st.button("Ajouter un client", icon=":material/person_add:", type="primary"):
+            _new_client_dialog()
+
+    show_archived = st.toggle("Afficher les clients archivés")
+    all_clients = clients.list_clients(include_archived=show_archived)
+    if not all_clients:
+        st.info("Pas encore de client. Clique sur « Ajouter un client ».", icon=":material/group:")
+        return
+
+    st.caption("Clique sur une ligne pour voir la fiche du client.")
+    event = st.dataframe(
+        [{"Nom": c.name, "Ville": c.city, "SIREN": format_siren(c.siren), "Email": c.email,
+          "Archivé": "oui" if c.archived else ""} for c in all_clients],
+        hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row", key="clients_table",
+    )
+    ids = [c.id for c in all_clients]
+    if event.selection.rows:
+        st.session_state["client_id"] = ids[event.selection.rows[0]]
+    selected = st.session_state.get("client_id")
+    if selected not in ids:
+        selected = ids[0]
+    _client_card(next(c for c in all_clients if c.id == selected))

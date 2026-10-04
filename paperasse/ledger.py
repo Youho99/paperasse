@@ -70,25 +70,31 @@ class Period:
     deadline: date
     turnover: Decimal
     contributions: Decimal
-    declared_on: date | None = None
-    declared_amount: Decimal | None = None
+    declared: bool = False
+    declared_on: date | None = None  # optional: the user may not remember it
+    declared_amount: Decimal | None = None  # optional, what was actually declared
 
     def status(self, today: date) -> str:
-        if self.declared_on:
+        if self.declared:
             return "Déclarée"
         if self.end >= today:
             return "En cours"
-        return "À déclarer" if today <= self.deadline else "Non déclarée (en retard)"
+        if today <= self.deadline:
+            return "À déclarer"
+        return "Non renseignée"  # past deadline, no info: do not presume it was missed
 
 
 def _month_end(year: int, month: int) -> date:
     return date(year, month, calendar.monthrange(year, month)[1])
 
 
-def _declarations() -> dict[str, tuple[date, Decimal]]:
+def _declarations() -> dict[str, tuple[date | None, Decimal | None]]:
     with db.connect() as conn:
         rows = conn.execute("SELECT period, declared_on, amount FROM declarations").fetchall()
-    return {r["period"]: (parse_date(r["declared_on"]), Decimal(r["amount"])) for r in rows}
+    return {
+        r["period"]: (parse_date(r["declared_on"]), Decimal(r["amount"]) if r["amount"] is not None else None)
+        for r in rows
+    }
 
 
 def declaration_periods(year: int, acc: account_mod.Account | None = None) -> list[Period]:
@@ -108,8 +114,10 @@ def declaration_periods(year: int, acc: account_mod.Account | None = None) -> li
         next_year = end.year + (1 if end.month == 12 else 0)
         deadline = _month_end(next_year, next_month)  # end of the month following the period
         ca = sum((e.amount for e in year_entries if start <= e.date <= end), Decimal("0"))
+        is_declared = key in declared
         declared_on, declared_amount = declared.get(key, (None, None))
-        periods.append(Period(key, label, start, end, deadline, ca, round_cents(ca * rate), declared_on, declared_amount))
+        periods.append(Period(key, label, start, end, deadline, ca, round_cents(ca * rate),
+                              is_declared, declared_on, declared_amount))
     return periods
 
 
@@ -117,16 +125,17 @@ def due_declarations(today: date | None = None) -> list[Period]:
     """Closed periods whose deadline has not passed yet and that are not declared."""
     today = today or date.today()
     candidates = declaration_periods(today.year - 1) + declaration_periods(today.year)
-    return [p for p in candidates if p.end < today <= p.deadline and not p.declared_on]
+    return [p for p in candidates if p.end < today <= p.deadline and not p.declared]
 
 
-def mark_declared(period: Period, declared_on: date) -> None:
+def mark_declared(period_key: str, declared_on: date | None = None, amount: Decimal | None = None) -> None:
     with db.transaction() as conn:
         conn.execute(
             "INSERT OR REPLACE INTO declarations (period, declared_on, amount, created_at) VALUES (?, ?, ?, ?)",
-            (period.key, declared_on.isoformat(), str(period.turnover), db.now_iso()),
+            (period_key, declared_on.isoformat() if declared_on else None,
+             str(amount) if amount is not None else None, db.now_iso()),
         )
-        db.log(conn, "declaration.mark", {"period": period.key, "amount": str(period.turnover)})
+        db.log(conn, "declaration.mark", {"period": period_key, "amount": str(amount)})
 
 
 def unmark_declared(period_key: str) -> None:

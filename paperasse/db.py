@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import config
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE settings (
@@ -142,6 +142,52 @@ MIGRATIONS = {
         period      TEXT PRIMARY KEY,
         declared_on TEXT NOT NULL,
         amount      TEXT NOT NULL,                   -- turnover declared
+        created_at  TEXT NOT NULL
+    );
+    """,
+    3: """
+    -- Declarations: date and amount become optional (the user may know a period was declared
+    -- without remembering the details). Nothing is presumed for periods without a row.
+    CREATE TABLE declarations_v3 (
+        period      TEXT PRIMARY KEY,
+        declared_on TEXT,
+        amount      TEXT,
+        created_at  TEXT NOT NULL
+    );
+    INSERT INTO declarations_v3 SELECT period, declared_on, amount, created_at FROM declarations;
+    DROP TABLE declarations;
+    ALTER TABLE declarations_v3 RENAME TO declarations;
+
+    -- "Every month, invoice this client X": the app reminds and pre-fills the draft.
+    CREATE TABLE recurring_rules (
+        id          INTEGER PRIMARY KEY,
+        client_id   INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        description TEXT NOT NULL,
+        quantity    TEXT NOT NULL,
+        unit        TEXT NOT NULL,
+        unit_price  TEXT NOT NULL,
+        period_mode TEXT NOT NULL DEFAULT 'previous_month' CHECK (period_mode IN ('previous_month', 'current_month')),
+        remind_day  INTEGER NOT NULL DEFAULT 1 CHECK (remind_day BETWEEN 1 AND 28),
+        active      INTEGER NOT NULL DEFAULT 1,
+        created_at  TEXT NOT NULL
+    );
+
+    -- One draft per rule and per period. Deleting the draft brings the reminder back.
+    -- document_id NULL = period skipped on purpose (nothing to invoice).
+    CREATE TABLE recurring_runs (
+        rule_id     INTEGER NOT NULL REFERENCES recurring_rules(id) ON DELETE CASCADE,
+        period      TEXT NOT NULL,
+        document_id INTEGER REFERENCES documents(id) ON DELETE CASCADE,
+        created_at  TEXT NOT NULL,
+        PRIMARY KEY (rule_id, period)
+    );
+
+    -- When an issued document was sent to the client (documents themselves are locked).
+    CREATE TABLE document_sendings (
+        id          INTEGER PRIMARY KEY,
+        document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE RESTRICT,
+        sent_on     TEXT NOT NULL,
+        channel     TEXT NOT NULL DEFAULT '',
         created_at  TEXT NOT NULL
     );
     """,

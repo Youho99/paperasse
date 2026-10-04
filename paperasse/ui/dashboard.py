@@ -3,28 +3,85 @@ from decimal import Decimal
 
 import streamlit as st
 
-from paperasse import account, documents, ledger
+from paperasse import account, clients, config, documents, ledger, recurring
 from paperasse.money import fmt_eur
 
 ALERT_RENDERERS = {"error": st.error, "warning": st.warning, "info": st.info, "success": st.success}
 
 
+def _open(doc_id: int) -> None:
+    from paperasse.ui import nav  # local import: nav imports this module
+
+    nav.open_document(doc_id)
+
+
+def _todo_card(icon: str, title: str, text: str):
+    """Bordered card; returns a horizontal container for its action buttons."""
+    card = st.container(border=True)
+    card.markdown(f"**{icon} {title}**")
+    if text:
+        card.markdown(text)
+    return card.container(horizontal=True, vertical_alignment="bottom")
+
+
 def declaration_card(period: ledger.Period, key_prefix: str) -> None:
-    """Due URSSAF declaration with a button to confirm it was done."""
-    with st.container(border=True):
-        st.markdown(f"**:material/assignment: Déclaration URSSAF — {period.label}**")
-        st.markdown(
-            f"À faire avant le **{period.deadline:%d/%m/%Y}** sur autoentrepreneur.urssaf.fr · "
-            f"CA à déclarer : **{fmt_eur(period.turnover)}** · cotisations estimées : {fmt_eur(period.contributions)}"
-        )
-        if period.turnover == 0:
-            st.caption("Même à 0 €, la déclaration est obligatoire.")
-        with st.container(horizontal=True, vertical_alignment="bottom"):
-            declared_on = st.date_input("Déclarée le", date.today(), max_value=date.today(), format="DD/MM/YYYY",
-                                        key=f"{key_prefix}_date_{period.key}", width=160)
-            if st.button("Marquer comme déclarée", icon=":material/task_alt:", key=f"{key_prefix}_btn_{period.key}"):
-                ledger.mark_declared(period, declared_on)
+    actions = _todo_card(
+        ":material/assignment:", f"Déclaration URSSAF — {period.label}",
+        f"À faire avant le **{period.deadline:%d/%m/%Y}** sur autoentrepreneur.urssaf.fr · "
+        f"CA encaissé : **{fmt_eur(period.turnover)}** · cotisations estimées : {fmt_eur(period.contributions)}"
+        + (" · même à 0 €, la déclaration est obligatoire." if period.turnover == 0 else ""),
+    )
+    with actions:
+        declared_on = st.date_input("Déclarée le", date.today(), max_value=date.today(), format="DD/MM/YYYY",
+                                    key=f"{key_prefix}_date_{period.key}", width=160)
+        if st.button("Marquer comme déclarée", icon=":material/task_alt:", key=f"{key_prefix}_btn_{period.key}"):
+            ledger.mark_declared(period.key, declared_on, period.turnover)
+            st.rerun()
+
+
+def _todos(today: date) -> int:
+    count = 0
+    names = {c.id: c.name for c in clients.list_clients(include_archived=True)}
+
+    for item in recurring.due(today):
+        count += 1
+        rule = item.rule
+        actions = _todo_card(":material/event_repeat:", f"Facture récurrente — {names.get(rule.client_id, '?')}",
+                             f"{rule.description} · **{fmt_eur(rule.amount)}** pour **{item.label}**")
+        with actions:
+            if st.button("Préparer la facture", icon=":material/edit_document:", type="primary",
+                         key=f"rec_{rule.id}_{item.period}"):
+                _open(recurring.create_draft(item))
+            if st.button("Rien à facturer cette fois", key=f"skip_{rule.id}_{item.period}"):
+                recurring.skip(item)
                 st.rerun()
+
+    docs = documents.list_documents()
+    for doc in docs:
+        client = doc.buyer["name"] if doc.buyer else names.get(doc.client_id, "?")
+        if doc.is_draft:
+            count += 1
+            with _todo_card(":material/draft:", f"Brouillon à finaliser — {client}",
+                            f"{doc.label} de **{fmt_eur(doc.total)}**, pas encore émise."):
+                if st.button("Ouvrir", icon=":material/open_in_new:", key=f"draft_{doc.id}"):
+                    _open(doc.id)
+        elif doc.sent_on is None and doc.kind == "invoice" and doc.credit_total < doc.total:
+            count += 1
+            with _todo_card(":material/send:", f"Facture {doc.number} à envoyer — {client}",
+                            f"**{fmt_eur(doc.total)}**, émise le {doc.issue_date:%d/%m/%Y}. "
+                            "Télécharge le PDF et envoie-le au client, puis marque-la comme envoyée."):
+                pdf = config.data_dir() / doc.pdf_path
+                if pdf.exists():
+                    st.download_button("PDF", pdf.read_bytes(), file_name=pdf.name, mime="application/pdf",
+                                       icon=":material/download:", key=f"pdf_{doc.id}")
+                if st.button("Marquer comme envoyée", icon=":material/mark_email_read:", key=f"sent_{doc.id}"):
+                    documents.mark_sent(doc.id, date.today())
+                    st.rerun()
+
+    for period in ledger.due_declarations(today):
+        count += 1
+        declaration_card(period, "dash")
+    return count
 
 
 def render():
@@ -45,12 +102,12 @@ def render():
         st.metric(f"Cotisations estimées {today.year}", fmt_eur(contributions), border=True,
                   help=f"{acc.total_rate:.1f} % du CA encaissé")
 
-    st.subheader("À surveiller")
-    due = ledger.due_declarations(today)
-    for period in due:
-        declaration_card(period, "dash")
+    st.subheader("À faire")
+    if not _todos(today):
+        st.success("Rien à faire pour le moment.", icon=":material/check_circle:")
+
     alerts = ledger.alerts(today)
-    if not alerts and not due:
-        st.success("Rien à signaler.")
-    for alert in alerts:
-        ALERT_RENDERERS[alert.level](alert.message)
+    if alerts:
+        st.subheader("À surveiller")
+        for alert in alerts:
+            ALERT_RENDERERS[alert.level](alert.message)

@@ -7,8 +7,12 @@ gatherUsageStats = false
 serverAddress = "localhost"
 
 [client]
-# Hides the "Deploy" button (publishing online is not wanted for private data)
-toolbarMode = "minimal"
+# Keeps the settings menu (light/dark theme) but hides developer options like "Deploy"
+toolbarMode = "viewer"
 
-[theme]
+# Light and dark themes both available from the menu (top right)
+[theme.light]
 primaryColor = "#6366F1"
+
+[theme.dark]
+primaryColor = "#818CF8"

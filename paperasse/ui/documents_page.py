@@ -39,6 +39,7 @@ def render():
                 "Total": fmt_eur(d.total),
                 "Reste dû": fmt_eur(d.balance) if not d.is_draft and d.kind == "invoice" else "",
                 "État": d.state(),
+                "Envoyée": d.sent_on.strftime("%d/%m/%Y") if d.sent_on else ("—" if d.is_draft else "non"),
             } for d in docs],
             hide_index=True, width="stretch",
         )
@@ -53,6 +54,8 @@ def render():
         ))
         st.rerun()
     if not docs:
+        c1.info("Pas encore de facture. Clique sur « Nouvelle facture » pour créer la première.",
+                icon=":material/receipt_long:")
         return
 
     ids = [d.id for d in docs]
@@ -164,6 +167,21 @@ def _render_issued(doc: documents.Document):
         st.caption(f"Intégrité vérifiée (SHA-256 {doc.pdf_sha256[:16]}…) · {pdf_file}")
     else:
         st.error("Le PDF archivé est manquant ou a été modifié depuis son émission !")
+
+    st.subheader("Envoi au client")
+    if doc.sent_on:
+        c1, c2 = st.columns([3, 1], vertical_alignment="center")
+        c1.markdown(f":material/mark_email_read: Envoyée le **{doc.sent_on:%d/%m/%Y}**")
+        if c2.button("Annuler", key=f"unsent_{doc.id}", help="Si marquée envoyée par erreur"):
+            documents.unmark_sent(doc.id)
+            st.rerun()
+    else:
+        with st.container(horizontal=True, vertical_alignment="bottom"):
+            sent_on = st.date_input("Envoyée le", date.today(), max_value=date.today(), format="DD/MM/YYYY",
+                                    key=f"sent_date_{doc.id}", width=160)
+            if st.button("Marquer comme envoyée", icon=":material/mark_email_read:", key=f"sent_{doc.id}"):
+                documents.mark_sent(doc.id, sent_on)
+                st.rerun()
 
     st.subheader("Encaissements" if doc.kind == "invoice" else "Remboursements")
     if doc.payments:

@@ -1,6 +1,7 @@
 import csv
 import io
-from datetime import date
+from datetime import date, datetime
+from decimal import Decimal
 
 import streamlit as st
 
@@ -16,6 +17,21 @@ def _csv(entries) -> bytes:
         writer.writerow([e.date.strftime("%d/%m/%Y"), e.number, e.client, e.nature,
                          f"{e.amount:.2f}".replace(".", ","), e.method, e.reference])
     return buf.getvalue().encode("utf-8-sig")  # BOM so Excel opens accents correctly
+
+
+def _clean_date(value) -> date | None:
+    """data_editor may return a date, a datetime, an ISO string or nothing."""
+    if value is None or value == "" or value != value:  # NaN check
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    return value if isinstance(value, date) else date.fromisoformat(str(value)[:10])
+
+
+def _clean_amount(value) -> float | None:
+    if value is None or value == "" or value != value:
+        return None
+    return float(value)
 
 
 def render():
@@ -44,30 +60,34 @@ def render():
                "Déclaration sur autoentrepreneur.urssaf.fr, même si le CA est de 0 €.")
     today = date.today()
     periods = [p for p in ledger.declaration_periods(year, acc) if p.start <= today]
-    st.dataframe(
-        [{"Période": p.label, "CA à déclarer": fmt_eur(p.turnover), "Cotisations estimées": fmt_eur(p.contributions),
-          "Date limite": p.deadline.strftime("%d/%m/%Y"), "Statut": p.status(today),
-          "Déclarée le": p.declared_on.strftime("%d/%m/%Y") if p.declared_on else ""}
-         for p in periods],
-        hide_index=True, width="stretch",
-    )
-
-    to_declare = [p for p in periods if p.end < today and not p.declared_on]
-    declared = [p for p in periods if p.declared_on]
-    if to_declare:
-        by_key = {p.key: p for p in to_declare}
-        with st.container(border=True):
-            st.markdown("**Marquer une période comme déclarée**")
-            with st.container(horizontal=True, vertical_alignment="bottom"):
-                key = st.selectbox("Période", list(by_key), format_func=lambda k: by_key[k].label, width=220)
-                declared_on = st.date_input("Déclarée le", today, max_value=today, format="DD/MM/YYYY", width=160)
-                if st.button("Valider", icon=":material/task_alt:", type="primary"):
-                    ledger.mark_declared(by_key[key], declared_on)
-                    st.rerun()
-    if declared:
-        with st.expander("Annuler un marquage fait par erreur"):
-            by_key = {p.key: p for p in declared}
-            key = st.selectbox("Période déclarée", list(by_key), format_func=lambda k: by_key[k].label)
-            if st.button("Annuler le marquage", icon=":material/undo:"):
-                ledger.unmark_declared(key)
-                st.rerun()
+    st.caption("Coche les périodes déjà déclarées. La date et le montant sont facultatifs : "
+               "laisse-les vides si tu ne t'en souviens pas. Rien n'est supposé à ta place.")
+    with st.form(f"declarations_{year}", border=False):
+        edited = st.data_editor(
+            [{"Période": p.label, "CA encaissé (app)": fmt_eur(p.turnover),
+              "Cotisations estimées": fmt_eur(p.contributions), "Date limite": p.deadline,
+              "Statut": p.status(today), "Déclarée": p.declared, "Déclarée le": p.declared_on,
+              "Montant déclaré": float(p.declared_amount) if p.declared_amount is not None else None}
+             for p in periods],
+            hide_index=True, width="stretch", key=f"decl_editor_{year}",
+            disabled=["Période", "CA encaissé (app)", "Cotisations estimées", "Date limite", "Statut"],
+            column_config={
+                "Date limite": st.column_config.DateColumn(format="DD/MM/YYYY"),
+                "Déclarée": st.column_config.CheckboxColumn(),
+                "Déclarée le": st.column_config.DateColumn(format="DD/MM/YYYY", max_value=today),
+                "Montant déclaré": st.column_config.NumberColumn(format="%.2f €", min_value=0),
+            },
+        )
+        if st.form_submit_button("Enregistrer", type="primary", icon=":material/save:"):
+            for period, row in zip(periods, edited):
+                if row["Déclarée"]:
+                    amount = _clean_amount(row["Montant déclaré"])
+                    declared_on = _clean_date(row["Déclarée le"])
+                    if (period.declared, period.declared_on, period.declared_amount) != (
+                            True, declared_on, Decimal(str(amount)) if amount is not None else None):
+                        ledger.mark_declared(period.key, declared_on,
+                                             Decimal(str(amount)) if amount is not None else None)
+                elif period.declared:
+                    ledger.unmark_declared(period.key)
+            st.toast("Déclarations enregistrées", icon=":material/check:")
+            st.rerun()

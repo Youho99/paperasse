@@ -1,0 +1,23 @@
+"""Page registry, shared by app.py and by buttons that jump to another page."""
+import streamlit as st
+
+from . import account_page, backup_page, checklist_page, clients_page, dashboard, documents_page, ledger_page
+
+DASHBOARD = st.Page(dashboard.render, title="Tableau de bord", icon=":material/dashboard:", url_path="dashboard",
+                    default=True)
+INVOICES = st.Page(documents_page.render, title="Factures", icon=":material/receipt_long:", url_path="factures")
+CLIENTS = st.Page(clients_page.render, title="Clients", icon=":material/group:", url_path="clients")
+LEDGER = st.Page(ledger_page.render, title="Recettes & URSSAF", icon=":material/account_balance:", url_path="recettes")
+CHECKLIST = st.Page(checklist_page.render, title="Obligations", icon=":material/checklist:", url_path="obligations")
+BACKUP = st.Page(backup_page.render, title="Sauvegarde", icon=":material/backup:", url_path="sauvegarde")
+ACCOUNT = st.Page(account_page.render, title="Mon compte", icon=":material/person:", url_path="compte")
+
+PAGES = {
+    "": [DASHBOARD, INVOICES, CLIENTS, LEDGER],
+    "Administratif": [CHECKLIST, BACKUP, ACCOUNT],
+}
+
+
+def open_document(doc_id: int) -> None:
+    st.session_state["doc_id"] = doc_id
+    st.switch_page(INVOICES)

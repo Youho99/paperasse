@@ -65,6 +65,7 @@ class Document:
     credited_number: str | None = None
     credited_issue_date: date | None = None
     credit_total: Decimal = Decimal("0")  # sum of issued credit notes on this invoice
+    sent_on: date | None = None  # last time it was sent to the client
 
     @property
     def label(self) -> str:
@@ -148,6 +149,8 @@ def _from_row(conn, row) -> Document:
     )
     doc.lines = _load_lines(conn, doc.id)
     doc.payments = _load_payments(conn, doc.id)
+    sent = conn.execute("SELECT MAX(sent_on) FROM document_sendings WHERE document_id = ?", (doc.id,)).fetchone()[0]
+    doc.sent_on = parse_date(sent)
     if doc.credited_id:
         ref = conn.execute("SELECT number, issue_date FROM documents WHERE id = ?", (doc.credited_id,)).fetchone()
         doc.credited_number, doc.credited_issue_date = ref["number"], parse_date(ref["issue_date"])
@@ -354,6 +357,25 @@ def verify_pdf(doc: Document) -> bool:
     """True if the archived PDF still matches the hash recorded at issue time."""
     path = config.data_dir() / doc.pdf_path
     return path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() == doc.pdf_sha256
+
+
+# ---------------------------------------------------------------- sending
+
+
+def mark_sent(doc_id: int, sent_on: date, channel: str = "") -> None:
+    with db.transaction() as conn:
+        status = conn.execute("SELECT status FROM documents WHERE id = ?", (doc_id,)).fetchone()["status"]
+        if status != "issued":
+            raise ValueError("Seul un document émis peut être envoyé.")
+        conn.execute("INSERT INTO document_sendings (document_id, sent_on, channel, created_at) VALUES (?, ?, ?, ?)",
+                     (doc_id, sent_on.isoformat(), channel, db.now_iso()))
+        db.log(conn, "document.sent", {"id": doc_id, "sent_on": sent_on.isoformat()})
+
+
+def unmark_sent(doc_id: int) -> None:
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM document_sendings WHERE document_id = ?", (doc_id,))
+        db.log(conn, "document.unsent", {"id": doc_id})
 
 
 # ---------------------------------------------------------------- payments

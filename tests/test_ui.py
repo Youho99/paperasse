@@ -25,6 +25,9 @@ def test_pages_render_with_data(page, make_draft):
     documents.add_payment(invoice.id, date(2026, 10, 3), "100", "transfer")
     documents.new_credit_note(invoice.id)
     make_draft()
+    from decimal import Decimal
+    from paperasse import recurring
+    recurring.save_rule(recurring.Rule(client_id=invoice.client_id, description="Maintenance", unit_price=Decimal("50")))
     assert not _run(page).exception
 
 
@@ -37,3 +40,9 @@ def test_account_edit_and_save(my_account):
     assert not at.exception
     from paperasse import account
     assert account.load().bic == "CCBPFRPP"
+
+
+def test_full_app_navigation(make_draft):
+    """The real entry point with st.navigation renders."""
+    at = AppTest.from_file("../app.py", default_timeout=60).run()
+    assert not at.exception
