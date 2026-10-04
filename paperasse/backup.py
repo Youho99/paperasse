@@ -23,7 +23,7 @@ def create_backup() -> Path:
             dst.close()
         with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zf:
             zf.write(db_copy, "paperasse.sqlite3")
-            for folder in (config.documents_dir(), config.data_dir() / "closures"):
+            for folder in (config.documents_dir(), config.data_dir() / "quotes", config.data_dir() / "closures"):
                 for pdf in sorted(folder.rglob("*.pdf")):
                     zf.write(pdf, pdf.relative_to(config.data_dir()).as_posix())
     return target

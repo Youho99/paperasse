@@ -5,10 +5,8 @@ import streamlit as st
 
 from paperasse import account, clients, config, documents, mail, reminders, rules
 from paperasse.money import fmt_eur, period_label
-from paperasse.ui.widgets import email_panel
+from paperasse.ui.widgets import email_panel, lines_editor, rows_to_lines
 
-UNIT_LABELS = {k: v[0] for k, v in rules.UNITS.items()}
-UNIT_KEYS = {v: k for k, v in UNIT_LABELS.items()}
 
 
 def _doc_title(doc: documents.Document) -> str:
@@ -92,26 +90,10 @@ def _render_draft(doc: documents.Document, all_clients):
         if doc.kind == "invoice":
             doc.payment_days = c3.number_input("Délai de paiement (jours)", 0, 60, doc.payment_days)
 
-        st.markdown("**Lignes**")
-        rows = st.data_editor(
-            [{"Désignation": l.description, "Quantité": float(l.quantity), "Unité": UNIT_LABELS.get(l.unit, l.unit),
-              "Prix unitaire HT": float(l.unit_price)} for l in doc.lines],
-            num_rows="dynamic", width="stretch", key=f"lines_{doc.id}",
-            column_config={
-                "Désignation": st.column_config.TextColumn(width="large", required=True),
-                "Quantité": st.column_config.NumberColumn(min_value=0, step=0.25, required=True, default=1.0),
-                "Unité": st.column_config.SelectboxColumn(options=list(UNIT_KEYS), required=True, default="unité"),
-                "Prix unitaire HT": st.column_config.NumberColumn(min_value=0, step=0.01, format="%.2f €",
-                                                                  required=True, default=0.0),
-            },
-        )
+        rows = lines_editor(doc.lines, f"lines_{doc.id}")
         doc.notes = st.text_area("Notes imprimées sur la facture (optionnel)", doc.notes)
         if st.form_submit_button("Enregistrer le brouillon", type="primary"):
-            doc.lines = [
-                documents.Line(r["Désignation"] or "", Decimal(str(r["Quantité"] or 0)),
-                               UNIT_KEYS.get(r["Unité"], "unit"), Decimal(str(r["Prix unitaire HT"] or 0)))
-                for r in rows if (r.get("Désignation") or "").strip()
-            ]
+            doc.lines = rows_to_lines(rows)
             try:
                 documents.save_draft(doc)
                 st.toast("Brouillon enregistré", icon=":material/check:")

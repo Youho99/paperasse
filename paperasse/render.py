@@ -38,7 +38,7 @@ pdfmetrics.registerFont(TTFont("Body-Bold", str(_FONT_DIR / "VeraBd.ttf")))
 FONT, BOLD = "Body", "Body-Bold"
 
 TYPE_CODES = {"invoice": "380", "credit_note": "381"}
-TITLES = {"invoice": "FACTURE", "credit_note": "AVOIR"}
+TITLES = {"invoice": "FACTURE", "credit_note": "AVOIR", "quote": "DEVIS"}
 
 
 def pdf_filename(doc) -> str:
@@ -124,6 +124,8 @@ def _draw_pdf(doc) -> bytes:
     header = [f"N° {doc.number}", f"Date : {fmt_date(doc.issue_date)}"]
     if doc.kind == "invoice":
         header.append(f"Échéance : {fmt_date(doc.due_date)}")
+    elif doc.kind == "quote":
+        header.append(f"Valable jusqu'au : {fmt_date(doc.valid_until)}")
     else:
         header.append(f"Sur facture n° {doc.credited_number}")
         header.append(f"du {fmt_date(doc.credited_issue_date)}")
@@ -147,7 +149,11 @@ def _draw_pdf(doc) -> bytes:
     y -= (len(buyer_lines) + 3) * 12
     c.setFont(FONT, 8.5)
     c.drawString(left, y, "Nature de l'opération : prestation de services")
-    c.drawString(left, y - 11, f"Période de réalisation : {period_label(doc.service_start, doc.service_end)}")
+    if doc.kind == "quote":
+        if doc.title:
+            c.drawString(left, y - 11, f"Objet : {doc.title}")
+    else:
+        c.drawString(left, y - 11, f"Période de réalisation : {period_label(doc.service_start, doc.service_end)}")
 
     # --- Lines table
     y -= 32
@@ -197,7 +203,8 @@ def _draw_pdf(doc) -> bytes:
     c.drawRightString(col_total, y, fmt_eur(0))
     y -= 17
     c.setFont(BOLD, 11)
-    c.drawRightString(right - 35 * mm, y, "Net à payer" if doc.kind == "invoice" else "Montant de l'avoir")
+    c.drawRightString(right - 35 * mm, y, {"invoice": "Net à payer", "credit_note": "Montant de l'avoir",
+                                           "quote": "Total"}[doc.kind])
     c.drawRightString(col_total, y, fmt_eur(total))
     y -= 14
     c.setFont(FONT, 8.5)
@@ -226,6 +233,25 @@ def _draw_pdf(doc) -> bytes:
         c.setFont(FONT, 8.5)
         y -= max(len(payment_lines) * 11, qr_size)
 
+    # --- Quote: terms and signature box
+    if doc.kind == "quote":
+        y -= 30
+        c.setFont(BOLD, 9.5)
+        c.drawString(left, y, "Conditions")
+        c.setFont(FONT, 8.5)
+        c.drawString(left, y - 12, f"Paiement par virement à {doc.seller['payment_days']} jours à réception de facture.")
+        c.drawString(left, y - 23, f"Devis valable jusqu'au {fmt_date(doc.valid_until)}. Devis gratuit.")
+        box_w, box_h = 80 * mm, 32 * mm
+        box_x, box_y = right - box_w, y - 23 - box_h + 8
+        c.setStrokeColor(colors.HexColor("#999999"))
+        c.rect(box_x, box_y, box_w, box_h, stroke=1, fill=0)
+        c.setFont(BOLD, 8.5)
+        c.drawString(box_x + 6, box_y + box_h - 12, "Bon pour accord")
+        c.setFont(FONT, 7.5)
+        c.drawString(box_x + 6, box_y + box_h - 23, "Date et signature, précédées de la mention")
+        c.drawString(box_x + 6, box_y + box_h - 32, "manuscrite « Bon pour accord »")
+        y = box_y - 6
+
     # --- Free notes
     if doc.notes.strip():
         y -= 22
@@ -238,7 +264,12 @@ def _draw_pdf(doc) -> bytes:
     # --- Legal footer
     c.setFont(FONT, 7)
     c.setFillColor(colors.HexColor("#555555"))
-    footer = _legal_notices(doc) + ["Document émis au format Factur-X (profil EN 16931)."]
+    if doc.kind == "quote":
+        footer = [rules.LATE_PAYMENT_TEXT]
+        if doc.buyer.get("kind") == "company":
+            footer.append(rules.RECOVERY_FEE_TEXT)
+    else:
+        footer = _legal_notices(doc) + ["Document émis au format Factur-X (profil EN 16931)."]
     for i, line in enumerate(footer):
         c.drawString(left, 25 * mm - i * 9, line)
 
@@ -434,6 +465,11 @@ def _add_srgb_output_intent(pdf_bytes: bytes) -> bytes:
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()
+
+
+def build_quote_pdf(quote) -> bytes:
+    """Quotes are plain PDFs (Factur-X only applies to invoices)."""
+    return _draw_pdf(quote)
 
 
 def build_pdf(doc) -> bytes:

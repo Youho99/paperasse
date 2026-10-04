@@ -6,7 +6,7 @@ from streamlit.testing.v1 import AppTest
 
 from paperasse import documents
 
-PAGES = ["dashboard", "documents_page", "clients_page", "ledger_page", "checklist_page", "backup_page", "account_page"]
+PAGES = ["dashboard", "documents_page", "quotes_page", "clients_page", "ledger_page", "checklist_page", "backup_page", "account_page"]
 
 
 def _run(page: str) -> AppTest:
@@ -79,3 +79,14 @@ def test_account_urssaf_acre_edit(my_account):
     from paperasse import account
     acc = account.load()
     assert acc.activity_start == "2026-08-15" and acc.acre and acc.acre_end() == date(2027, 6, 30)
+
+
+def test_issued_quote_view(my_account, client_id):
+    from decimal import Decimal
+    from paperasse import quotes
+    qid = quotes.save_draft(quotes.Quote(client_id=client_id, lines=[documents.Line("x", Decimal("1"), "unit", Decimal("100"))]))
+    quotes.issue(qid, date(2026, 10, 1))
+    at = AppTest.from_string("from paperasse.ui import quotes_page\nquotes_page.render()", default_timeout=30)
+    at.session_state["quote_id"] = qid
+    at.run()
+    assert not at.exception and any(b.label == "Accepté" for b in at.button)

@@ -40,6 +40,21 @@ def invoice_draft(doc) -> Draft:
     return Draft(buyer.get("email", ""), subject, body)
 
 
+def quote_draft(quote) -> Draft:
+    seller = quote.seller
+    subject_line = f" : {quote.title}" if quote.title else ""
+    body = (
+        "Bonjour,\n\n"
+        f"Veuillez trouver ci-joint mon devis n° {quote.number}{subject_line}, d'un montant de "
+        f"{fmt_eur(quote.total)} (TVA non applicable), valable jusqu'au {fmt_date(quote.valid_until)}.\n"
+        "Pour l'accepter, il suffit de me le renvoyer daté et signé avec la mention « Bon pour accord », "
+        "ou de me confirmer votre accord par retour de mail.\n"
+        "Je reste à votre disposition pour toute question.\n"
+        f"\nBien cordialement,\n{_signature(seller)}"
+    )
+    return Draft(quote.buyer.get("email", ""), f"Devis {quote.number} - {seller['name']}", body)
+
+
 def eml(draft: Draft, sender: str, attachment: bytes, filename: str) -> bytes:
     msg = EmailMessage()
     msg["To"] = draft.to

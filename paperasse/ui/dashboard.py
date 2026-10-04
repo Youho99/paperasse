@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import streamlit as st
 
-from paperasse import account, clients, config, documents, ledger, recurring
+from paperasse import account, clients, config, documents, ledger, quotes, recurring
 from paperasse.money import fmt_eur
 from paperasse.ui import charts
 
@@ -85,6 +85,22 @@ def _todos(today: date) -> int:
                 if st.button("Marquer comme envoyée", icon=":material/mark_email_read:", key=f"sent_{doc.id}"):
                     documents.mark_sent(doc.id, date.today())
                     st.rerun()
+
+    for q in quotes.list_quotes():
+        client = q.buyer["name"] if q.buyer else names.get(q.client_id, "?")
+        if q.is_draft:
+            title, text = f"Devis brouillon à finaliser — {client}", f"**{fmt_eur(q.total)}**, pas encore émis."
+        elif q.state(today) == "Expiré":
+            title = f"Devis {q.number} expiré sans réponse — {client}"
+            text = f"**{fmt_eur(q.total)}**, valable jusqu'au {q.valid_until:%d/%m/%Y}. Relance le client ou classe-le."
+        else:
+            continue
+        count += 1
+        with _todo_card(":material/request_quote:", title, text):
+            if st.button("Ouvrir", icon=":material/open_in_new:", key=f"quote_{q.id}"):
+                from paperasse.ui import nav
+
+                nav.open_quote(q.id)
 
     for period in ledger.due_declarations(today):
         count += 1

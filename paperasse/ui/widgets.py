@@ -1,7 +1,38 @@
 """Small UI building blocks shared by several pages."""
+from decimal import Decimal
+
 import streamlit as st
 
-from paperasse import config, mail
+from paperasse import config, mail, rules
+from paperasse.documents import Line
+
+UNIT_LABELS = {k: v[0] for k, v in rules.UNITS.items()}
+UNIT_KEYS = {v: k for k, v in UNIT_LABELS.items()}
+
+
+def lines_editor(lines: list[Line], key: str) -> list[dict]:
+    """Editable table of lines. Returns raw rows: convert them with rows_to_lines() on submit."""
+    st.markdown("**Lignes**")
+    return st.data_editor(
+        [{"Désignation": l.description, "Quantité": float(l.quantity), "Unité": UNIT_LABELS.get(l.unit, l.unit),
+          "Prix unitaire HT": float(l.unit_price)} for l in lines],
+        num_rows="dynamic", width="stretch", key=key,
+        column_config={
+            "Désignation": st.column_config.TextColumn(width="large", required=True),
+            "Quantité": st.column_config.NumberColumn(min_value=0, step=0.25, required=True, default=1.0),
+            "Unité": st.column_config.SelectboxColumn(options=list(UNIT_KEYS), required=True, default="unité"),
+            "Prix unitaire HT": st.column_config.NumberColumn(min_value=0, step=0.01, format="%.2f €",
+                                                              required=True, default=0.0),
+        },
+    )
+
+
+def rows_to_lines(rows: list[dict]) -> list[Line]:
+    return [
+        Line(r["Désignation"] or "", Decimal(str(r["Quantité"] or 0)), UNIT_KEYS.get(r["Unité"], "unit"),
+             Decimal(str(r["Prix unitaire HT"] or 0)))
+        for r in rows if (r.get("Désignation") or "").strip()
+    ]
 
 
 def email_panel(doc, draft: mail.Draft, key: str) -> None:

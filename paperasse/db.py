@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import config
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA = """
 CREATE TABLE settings (
@@ -228,6 +228,74 @@ MIGRATIONS = {
       AND CAST(substr(NEW.issue_date, 1, 4) AS INTEGER) IN (SELECT year FROM year_closures)
     BEGIN
         SELECT RAISE(ABORT, 'This year is closed: no document can be issued in it');
+    END;
+    """,
+    6: """
+    -- Quotes ("devis"): own numbering (D2026-001). Once issued, content is frozen; only the client's
+    -- decision (accepted/refused) and the link to the resulting invoice can change.
+    CREATE TABLE quotes (
+        id              INTEGER PRIMARY KEY,
+        status          TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'issued', 'accepted', 'refused')),
+        number          TEXT UNIQUE,
+        client_id       INTEGER NOT NULL REFERENCES clients(id) ON DELETE RESTRICT,
+        title           TEXT NOT NULL DEFAULT '',
+        validity_days   INTEGER NOT NULL DEFAULT 30,
+        notes           TEXT NOT NULL DEFAULT '',
+        issue_date      TEXT,
+        valid_until     TEXT,
+        total           TEXT,
+        seller_snapshot TEXT,
+        buyer_snapshot  TEXT,
+        pdf_path        TEXT,
+        pdf_sha256      TEXT,
+        decided_on      TEXT,
+        invoice_id      INTEGER REFERENCES documents(id) ON DELETE SET NULL,
+        created_at      TEXT NOT NULL
+    );
+
+    CREATE TABLE quote_lines (
+        id          INTEGER PRIMARY KEY,
+        quote_id    INTEGER NOT NULL REFERENCES quotes(id) ON DELETE CASCADE,
+        position    INTEGER NOT NULL,
+        description TEXT NOT NULL,
+        quantity    TEXT NOT NULL,
+        unit        TEXT NOT NULL DEFAULT 'unit',
+        unit_price  TEXT NOT NULL
+    );
+
+    CREATE TRIGGER quotes_lock_update BEFORE UPDATE ON quotes
+    WHEN OLD.status != 'draft' AND (
+        NEW.number IS NOT OLD.number OR NEW.client_id IS NOT OLD.client_id OR NEW.title IS NOT OLD.title
+        OR NEW.notes IS NOT OLD.notes OR NEW.issue_date IS NOT OLD.issue_date
+        OR NEW.valid_until IS NOT OLD.valid_until OR NEW.total IS NOT OLD.total
+        OR NEW.seller_snapshot IS NOT OLD.seller_snapshot OR NEW.buyer_snapshot IS NOT OLD.buyer_snapshot
+        OR NEW.pdf_path IS NOT OLD.pdf_path OR NEW.pdf_sha256 IS NOT OLD.pdf_sha256 OR NEW.status = 'draft')
+    BEGIN
+        SELECT RAISE(ABORT, 'Issued quotes are locked: only the decision can change');
+    END;
+
+    CREATE TRIGGER quotes_lock_delete BEFORE DELETE ON quotes
+    WHEN OLD.status != 'draft'
+    BEGIN
+        SELECT RAISE(ABORT, 'Issued quotes cannot be deleted');
+    END;
+
+    CREATE TRIGGER quote_lines_lock_insert BEFORE INSERT ON quote_lines
+    WHEN (SELECT status FROM quotes WHERE id = NEW.quote_id) != 'draft'
+    BEGIN
+        SELECT RAISE(ABORT, 'Issued quotes are locked');
+    END;
+
+    CREATE TRIGGER quote_lines_lock_update BEFORE UPDATE ON quote_lines
+    WHEN (SELECT status FROM quotes WHERE id = OLD.quote_id) != 'draft'
+    BEGIN
+        SELECT RAISE(ABORT, 'Issued quotes are locked');
+    END;
+
+    CREATE TRIGGER quote_lines_lock_delete BEFORE DELETE ON quote_lines
+    WHEN (SELECT status FROM quotes WHERE id = OLD.quote_id) != 'draft'
+    BEGIN
+        SELECT RAISE(ABORT, 'Issued quotes are locked');
     END;
     """,
 }

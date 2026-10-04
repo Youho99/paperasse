@@ -19,6 +19,7 @@ Tout tourne sur ton ordinateur. Aucune donnée n'est envoyée nulle part (seule 
   - EI, SIRET, « TVA non applicable, art. 293 B du CGI », période de réalisation, échéance.
   - Pénalités de retard, indemnité de 40 €, absence d'escompte.
   - SIREN et TVA du client.
+- **Devis** : numérotation propre (D2026-001), PDF avec zone « Bon pour accord », suivi accepté/refusé/expiré, transformation en facture en un clic.
 - **QR code de paiement** (norme SEPA EPC) sur chaque facture : le client scanne avec son appli bancaire, montant et référence pré-remplis.
 - **Archivage** : chaque PDF émis est archivé en lecture seule avec son empreinte SHA-256. L'app vérifie qu'il n'a pas été modifié.
 - **Livre des recettes** : rempli automatiquement à chaque encaissement, exportable en CSV.
