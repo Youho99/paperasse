@@ -1,0 +1,32 @@
+import sqlite3
+from datetime import date
+
+from paperasse import config, db, documents, ledger
+
+
+def test_due_declaration_can_be_marked_done(make_draft):
+    invoice = documents.issue(make_draft(), date(2026, 9, 10))
+    documents.add_payment(invoice.id, date(2026, 9, 20), "350", "transfer")
+    today = date(2026, 10, 4)
+    due = ledger.due_declarations(today)
+    september = next(p for p in due if p.key == "2026-09")
+    assert str(september.turnover) == "350.00"
+    ledger.mark_declared(september, today)
+    assert all(p.key != "2026-09" for p in ledger.due_declarations(today))
+    assert next(p for p in ledger.declaration_periods(2026) if p.key == "2026-09").status(today) == "Déclarée"
+    ledger.unmark_declared("2026-09")
+    assert any(p.key == "2026-09" for p in ledger.due_declarations(today))
+
+
+def test_migration_from_v1_keeps_data():
+    path = config.db_path()
+    conn = sqlite3.connect(path)
+    conn.executescript("BEGIN;" + db.SCHEMA + "PRAGMA user_version = 1; COMMIT;")
+    conn.execute("INSERT INTO clients (name, created_at) VALUES ('Old', 'x')")
+    conn.commit()
+    conn.close()
+    db._initialized.clear()
+    with db.connect() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
+        assert conn.execute("SELECT name FROM clients").fetchone()[0] == "Old"
+        conn.execute("SELECT * FROM declarations")

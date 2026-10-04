@@ -1,80 +1,144 @@
+"""'Mon compte': read-only cards, one per section, each with its own edit mode."""
+from dataclasses import dataclass, field
+
 import streamlit as st
 
 from paperasse import account, rules
+from paperasse.validators import format_iban, format_siret
+
+FREQUENCIES = {"monthly": "Mensuelle", "quarterly": "Trimestrielle"}
+
+
+@dataclass
+class Field:
+    attr: str
+    label: str
+    kind: str = "text"  # text | int | rate | bool | category | frequency
+    help: str = ""
+    display: callable = field(default=None)
+
+
+SECTIONS = {
+    "company": (":material/business:", "Entreprise", [
+        Field("name", "Nom et prénom"),
+        Field("legal_form", "Mention", help="« EI » ou « Entrepreneur individuel » : obligatoire à côté du nom."),
+        Field("trade_name", "Nom commercial"),
+        Field("address_line1", "Adresse"),
+        Field("address_line2", "Complément d'adresse"),
+        Field("postcode", "Code postal"),
+        Field("city", "Ville"),
+        Field("country_code", "Pays (code)"),
+        Field("siret", "SIRET", display=format_siret),
+        Field("vat_number", "N° TVA intracommunautaire",
+              help="Pas obligatoire en franchise, mais attendu pour la facturation électronique."),
+        Field("email", "Email"),
+        Field("phone", "Téléphone"),
+        Field("registration_note", "Mention d'immatriculation",
+              help="Ex. « Dispensé d'immatriculation au RCS et au RM » si c'est ton cas."),
+    ]),
+    "bank": (":material/account_balance:", "Banque", [
+        Field("bank_holder", "Titulaire"),
+        Field("iban", "IBAN", display=format_iban),
+        Field("bic", "BIC"),
+    ]),
+    "invoicing": (":material/receipt_long:", "Facturation", [
+        Field("payment_days", "Délai de paiement (jours)", "int", help="60 jours maximum entre professionnels.",
+              display=lambda v: f"{v} jours"),
+    ]),
+    "urssaf": (":material/assured_workload:", "URSSAF", [
+        Field("category", "Catégorie d'activité", "category", display=lambda v: rules.CATEGORIES[v].label),
+        Field("declaration_frequency", "Déclaration du CA", "frequency", display=FREQUENCIES.get),
+        Field("social_rate", "Cotisations sociales", "rate", display=lambda v: f"{v:.1f} %"),
+        Field("cfp_rate", "Formation professionnelle (CFP)", "rate", display=lambda v: f"{v:.1f} %"),
+        Field("versement_liberatoire", "Versement libératoire de l'impôt", "bool",
+              display=lambda v: "Oui" if v else "Non"),
+        Field("vl_rate", "Taux du versement libératoire", "rate", display=lambda v: f"{v:.1f} %"),
+    ]),
+}
+
+
+def _show_value(f: Field, value) -> str:
+    if value in ("", None):
+        return ":gray[—]"
+    return str(f.display(value) if f.display else value)
+
+
+def _input(f: Field, value, key: str):
+    if f.kind == "int":
+        return st.number_input(f.label, 0, 60, int(value), help=f.help or None, key=key)
+    if f.kind == "rate":
+        return st.number_input(f"{f.label} (%)", 0.0, 50.0, float(value), 0.1, help=f.help or None, key=key)
+    if f.kind == "bool":
+        return st.toggle(f.label, bool(value), key=key)
+    if f.kind == "category":
+        keys = list(rules.CATEGORIES)
+        return st.selectbox(f.label, keys, keys.index(value), format_func=lambda k: rules.CATEGORIES[k].label, key=key)
+    if f.kind == "frequency":
+        return st.segmented_control(f.label, list(FREQUENCIES), default=value, format_func=FREQUENCIES.get, key=key)
+    return st.text_input(f.label, value, help=f.help or None, key=key)
+
+
+def _card(section: str, acc: account.Account) -> None:
+    icon, title, fields_ = SECTIONS[section]
+    editing = st.session_state.get("account_edit") == section
+    with st.container(border=True):
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.markdown(f"#### {icon} {title}")
+            st.space("stretch")
+            if not editing and st.button("Modifier", icon=":material/edit:", key=f"edit_{section}"):
+                st.session_state["account_edit"] = section
+                st.rerun()
+
+        if not editing:
+            for f in fields_:
+                c1, c2 = st.columns([2, 3])
+                c1.caption(f.label)
+                c2.markdown(_show_value(f, getattr(acc, f.attr)))
+            if section == "urssaf":
+                st.caption(f"Prélèvement total estimé : **{acc.total_rate:.1f} %** du CA encaissé. "
+                           "Taux 2026 indicatifs, à vérifier sur autoentrepreneur.urssaf.fr.")
+            return
+
+        with st.form(f"form_{section}", border=False):
+            values = {f.attr: _input(f, getattr(acc, f.attr), f"in_{section}_{f.attr}") for f in fields_}
+            reset = False
+            if section == "urssaf":
+                reset = st.checkbox("Remettre les taux par défaut de la catégorie choisie")
+            with st.container(horizontal=True):
+                save = st.form_submit_button("Enregistrer", type="primary", icon=":material/save:")
+                cancel = st.form_submit_button("Annuler")
+        if cancel:
+            st.session_state.pop("account_edit", None)
+            st.rerun()
+        if save:
+            for attr, value in values.items():
+                if isinstance(value, str):
+                    value = value.strip()
+                setattr(acc, attr, value if value is not None else getattr(acc, attr))
+            acc.iban, acc.bic = acc.iban.upper(), acc.bic.upper()
+            if reset:
+                cat = rules.CATEGORIES[acc.category]
+                acc.social_rate, acc.cfp_rate, acc.vl_rate = cat.social_rate, cat.cfp_rate, cat.vl_rate
+            account.save(acc)
+            st.session_state.pop("account_edit", None)
+            st.toast("Enregistré", icon=":material/check:")
+            st.rerun()
 
 
 def render():
     st.title("Mon compte")
     st.caption("Ces informations sont imprimées sur chaque facture. Une facture déjà émise garde "
-               "les informations du jour de son émission.")
+               "celles du jour de son émission.")
     acc = account.load()
-
-    with st.form("account"):
-        st.subheader("Entreprise")
-        c1, c2 = st.columns([3, 1])
-        acc.name = c1.text_input("Nom et prénom", acc.name)
-        acc.legal_form = c2.text_input("Mention", acc.legal_form, help="« EI » ou « Entrepreneur individuel » : obligatoire à côté du nom.")
-        acc.trade_name = st.text_input("Nom commercial (optionnel)", acc.trade_name)
-        acc.address_line1 = st.text_input("Adresse", acc.address_line1)
-        acc.address_line2 = st.text_input("Complément d'adresse", acc.address_line2)
-        c1, c2, c3 = st.columns([1, 2, 1])
-        acc.postcode = c1.text_input("Code postal", acc.postcode)
-        acc.city = c2.text_input("Ville", acc.city)
-        acc.country_code = c3.text_input("Pays (code)", acc.country_code)
-        c1, c2 = st.columns(2)
-        acc.siret = c1.text_input("SIRET", acc.siret)
-        acc.vat_number = c2.text_input("N° TVA intracommunautaire (optionnel)", acc.vat_number,
-                                       help="Pas obligatoire en franchise, mais attendu pour la facturation électronique.")
-        c1, c2 = st.columns(2)
-        acc.email = c1.text_input("Email", acc.email)
-        acc.phone = c2.text_input("Téléphone", acc.phone)
-        acc.registration_note = st.text_input(
-            "Mention d'immatriculation (optionnel)", acc.registration_note,
-            help="Ex. « Dispensé d'immatriculation au RCS et au RM » si c'est ton cas.",
-        )
-
-        st.subheader("Banque")
-        acc.bank_holder = st.text_input("Titulaire du compte", acc.bank_holder)
-        c1, c2 = st.columns([3, 1])
-        acc.iban = c1.text_input("IBAN", acc.iban)
-        acc.bic = c2.text_input("BIC", acc.bic)
-
-        st.subheader("Facturation")
-        acc.payment_days = st.number_input("Délai de paiement par défaut (jours)", 0, 60, acc.payment_days,
-                                           help="60 jours maximum entre professionnels.")
-
-        st.subheader("URSSAF")
-        keys = list(rules.CATEGORIES)
-        acc.category = st.selectbox("Catégorie d'activité", keys, keys.index(acc.category),
-                                    format_func=lambda k: rules.CATEGORIES[k].label)
-        acc.declaration_frequency = st.radio(
-            "Déclaration du CA", ["monthly", "quarterly"],
-            ["monthly", "quarterly"].index(acc.declaration_frequency),
-            format_func={"monthly": "Mensuelle", "quarterly": "Trimestrielle"}.get, horizontal=True,
-        )
-        cat = rules.CATEGORIES[acc.category]
-        c1, c2, c3 = st.columns(3)
-        acc.social_rate = c1.number_input("Cotisations sociales (%)", 0.0, 50.0, float(acc.social_rate), 0.1,
-                                          help=f"Défaut {cat.label} : {cat.social_rate} %")
-        acc.cfp_rate = c2.number_input("Formation pro. CFP (%)", 0.0, 5.0, float(acc.cfp_rate), 0.1,
-                                       help=f"Défaut : {cat.cfp_rate} %")
-        acc.vl_rate = c3.number_input("Versement libératoire (%)", 0.0, 5.0, float(acc.vl_rate), 0.1,
-                                      help=f"Défaut : {cat.vl_rate} %")
-        acc.versement_liberatoire = st.checkbox("J'ai opté pour le versement libératoire de l'impôt", acc.versement_liberatoire)
-        reset_rates = st.checkbox("Remettre les taux par défaut de la catégorie choisie")
-
-        if st.form_submit_button("Enregistrer", type="primary"):
-            if reset_rates:
-                cat = rules.CATEGORIES[acc.category]
-                acc.social_rate, acc.cfp_rate, acc.vl_rate = cat.social_rate, cat.cfp_rate, cat.vl_rate
-            acc.iban = acc.iban.strip().upper()
-            acc.bic = acc.bic.strip().upper()
-            account.save(acc)
-            st.toast("Enregistré", icon=":material/check:")
 
     problems = acc.problems()
     if problems:
         st.warning("Pour pouvoir émettre des factures :\n\n- " + "\n- ".join(problems))
-    else:
-        st.success(f"Profil complet. Taux de prélèvement estimé : {acc.total_rate:.1f} % du CA encaissé.")
-    st.caption("Taux indicatifs 2026, à vérifier sur autoentrepreneur.urssaf.fr.")
+
+    left, right = st.columns(2)
+    with left:
+        _card("company", acc)
+    with right:
+        _card("bank", acc)
+        _card("invoicing", acc)
+        _card("urssaf", acc)

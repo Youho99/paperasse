@@ -63,41 +63,76 @@ def monthly_totals(year: int) -> list[tuple[str, Decimal]]:
 
 @dataclass
 class Period:
+    key: str  # "2026-09" (monthly) or "2026-T3" (quarterly)
     label: str
     start: date
     end: date
     deadline: date
     turnover: Decimal
     contributions: Decimal
+    declared_on: date | None = None
+    declared_amount: Decimal | None = None
+
+    def status(self, today: date) -> str:
+        if self.declared_on:
+            return "Déclarée"
+        if self.end >= today:
+            return "En cours"
+        return "À déclarer" if today <= self.deadline else "Non déclarée (en retard)"
 
 
 def _month_end(year: int, month: int) -> date:
     return date(year, month, calendar.monthrange(year, month)[1])
 
 
+def _declarations() -> dict[str, tuple[date, Decimal]]:
+    with db.connect() as conn:
+        rows = conn.execute("SELECT period, declared_on, amount FROM declarations").fetchall()
+    return {r["period"]: (parse_date(r["declared_on"]), Decimal(r["amount"])) for r in rows}
+
+
 def declaration_periods(year: int, acc: account_mod.Account | None = None) -> list[Period]:
     acc = acc or account_mod.load()
     rate = Decimal(str(acc.total_rate)) / 100
     if acc.declaration_frequency == "quarterly":
-        bounds = [(f"T{q} {year}", date(year, 3 * q - 2, 1), _month_end(year, 3 * q)) for q in range(1, 5)]
+        bounds = [(f"{year}-T{q}", f"T{q} {year}", date(year, 3 * q - 2, 1), _month_end(year, 3 * q))
+                  for q in range(1, 5)]
     else:
-        bounds = [(f"{MONTHS_FR[m - 1].capitalize()} {year}", date(year, m, 1), _month_end(year, m)) for m in range(1, 13)]
+        bounds = [(f"{year}-{m:02d}", f"{MONTHS_FR[m - 1].capitalize()} {year}", date(year, m, 1), _month_end(year, m))
+                  for m in range(1, 13)]
+    year_entries = entries(year)
+    declared = _declarations()
     periods = []
-    for label, start, end in bounds:
+    for key, label, start, end in bounds:
         next_month = end.month % 12 + 1
         next_year = end.year + (1 if end.month == 12 else 0)
         deadline = _month_end(next_year, next_month)  # end of the month following the period
-        ca = turnover(start, end)
-        periods.append(Period(label, start, end, deadline, ca, round_cents(ca * rate)))
+        ca = sum((e.amount for e in year_entries if start <= e.date <= end), Decimal("0"))
+        declared_on, declared_amount = declared.get(key, (None, None))
+        periods.append(Period(key, label, start, end, deadline, ca, round_cents(ca * rate), declared_on, declared_amount))
     return periods
 
 
-def current_declaration(today: date | None = None) -> Period | None:
-    """The period whose declaration is due next (the last closed period)."""
+def due_declarations(today: date | None = None) -> list[Period]:
+    """Closed periods whose deadline has not passed yet and that are not declared."""
     today = today or date.today()
-    candidates = declaration_periods(today.year) + declaration_periods(today.year - 1)
-    closed = [p for p in candidates if p.end < today <= p.deadline]
-    return closed[0] if closed else None
+    candidates = declaration_periods(today.year - 1) + declaration_periods(today.year)
+    return [p for p in candidates if p.end < today <= p.deadline and not p.declared_on]
+
+
+def mark_declared(period: Period, declared_on: date) -> None:
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO declarations (period, declared_on, amount, created_at) VALUES (?, ?, ?, ?)",
+            (period.key, declared_on.isoformat(), str(period.turnover), db.now_iso()),
+        )
+        db.log(conn, "declaration.mark", {"period": period.key, "amount": str(period.turnover)})
+
+
+def unmark_declared(period_key: str) -> None:
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM declarations WHERE period = ?", (period_key,))
+        db.log(conn, "declaration.unmark", {"period": period_key})
 
 
 @dataclass
@@ -153,9 +188,4 @@ def alerts(today: date | None = None) -> list[Alert]:
         if not doc.is_draft and not documents.verify_pdf(doc):
             out.append(Alert("error", f"Le PDF archivé de {doc.number} est manquant ou a été modifié !"))
 
-    current = current_declaration(today)
-    if current:
-        out.append(Alert("info", f"Déclaration URSSAF {current.label} à faire avant le "
-                                 f"{current.deadline:%d/%m/%Y} : {fmt_eur(current.turnover)} encaissés "
-                                 f"(≈ {fmt_eur(current.contributions)} de cotisations)."))
     return out

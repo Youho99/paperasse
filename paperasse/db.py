@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import config
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE settings (
@@ -134,6 +134,22 @@ END;
 """
 
 
+# Schema changes after v1, applied in order. Never edit a released migration: add a new one.
+MIGRATIONS = {
+    2: """
+    -- URSSAF declarations the user has confirmed as done, one row per period ("2026-09" or "2026-T3").
+    CREATE TABLE declarations (
+        period      TEXT PRIMARY KEY,
+        declared_on TEXT NOT NULL,
+        amount      TEXT NOT NULL,                   -- turnover declared
+        created_at  TEXT NOT NULL
+    );
+    """,
+}
+
+_initialized: set[str] = set()
+
+
 def now_iso() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
@@ -150,19 +166,28 @@ def init_db(path: Path | None = None) -> None:
     conn = _connect(path)
     try:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if version == 0:
-            conn.executescript("BEGIN;" + SCHEMA + f"PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;")
-        elif version > SCHEMA_VERSION:
+        if version > SCHEMA_VERSION:
             raise RuntimeError(f"Database version {version} is newer than this app ({SCHEMA_VERSION})")
-        # Future migrations: `if version < 2: ...`
+        if version == 0:
+            conn.executescript("BEGIN;" + SCHEMA + "PRAGMA user_version = 1; COMMIT;")
+            version = 1
+        for target in range(version + 1, SCHEMA_VERSION + 1):
+            conn.executescript("BEGIN;" + MIGRATIONS[target] + f"PRAGMA user_version = {target}; COMMIT;")
     finally:
         conn.close()
+    _initialized.add(str(path))
+
+
+def _ensure_db() -> None:
+    path = config.db_path()
+    if str(path) not in _initialized:
+        init_db(path)
 
 
 @contextmanager
 def connect():
     """Plain connection (autocommit)."""
-    init_db()
+    _ensure_db()
     conn = _connect(config.db_path())
     try:
         yield conn
@@ -173,7 +198,7 @@ def connect():
 @contextmanager
 def transaction():
     """Connection inside a write transaction: everything is committed, or nothing."""
-    init_db()
+    _ensure_db()
     conn = _connect(config.db_path())
     try:
         conn.execute("BEGIN IMMEDIATE")

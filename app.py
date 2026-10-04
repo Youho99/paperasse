@@ -1,9 +1,16 @@
-"""Entry point: `streamlit run app.py`"""
+"""Entry point: `python -m paperasse` (or `streamlit run app.py`)."""
+from pathlib import Path
+
+import pandas  # noqa: F401  # preload heavy libs once at startup so the first page switch is not slow
 import streamlit as st
 
+from paperasse import render  # noqa: F401  # same (reportlab, factur-x, lxml)
 from paperasse.ui import account_page, backup_page, checklist_page, clients_page, dashboard, documents_page, ledger_page
 
-st.set_page_config(page_title="Paperasse", page_icon=":material/receipt_long:", layout="wide")
+ASSETS = Path(__file__).parent / "assets"
+
+st.set_page_config(page_title="Paperasse", page_icon=":material/task:", layout="wide")
+st.logo(str(ASSETS / "logo.svg"), size="large", icon_image=str(ASSETS / "icon.svg"))
 
 pages = {
     "": [

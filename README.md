@@ -23,6 +23,7 @@ Tout tourne sur ton ordinateur. Aucune donnée n'est envoyée nulle part.
 - **URSSAF**
   - Montant à déclarer par mois ou par trimestre, avec la date limite.
   - Estimation des cotisations.
+  - Tu marques chaque déclaration comme faite : le rappel disparaît du tableau de bord.
 - **Alertes**
   - Seuils de franchise de TVA et plafond micro.
   - CFE.
@@ -46,10 +47,10 @@ pip install -r requirements.txt
 ## Lancement
 
 ```bash
-streamlit run app.py
+python -m paperasse
 ```
 
-Sous Windows, tu peux aussi double-cliquer sur `lancer.bat`.
+Sous Windows, double-clique simplement sur `Paperasse.bat`.
 
 L'app s'ouvre dans le navigateur, sur `http://localhost:8501`.
 

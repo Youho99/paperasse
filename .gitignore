@@ -12,3 +12,7 @@ __pycache__/
 .idea/
 .DS_Store
 Thumbs.db
+
+# AI assistant skills installed locally (`streamlit skills`), third-party content
+.agents/
+.claude/skills/

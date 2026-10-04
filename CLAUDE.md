@@ -17,7 +17,8 @@ livre des recettes, URSSAF, admin checklist. Public GitHub repo.
 - Keep README in sync with behavior changes.
 
 ## Commands
-- Run: `.venv/Scripts/streamlit run app.py`
+- Run: `.venv/Scripts/python -m paperasse` (or double-click `Paperasse.bat`)
+- Streamlit skill for Claude: `.venv/Scripts/streamlit skills` (installs into git-ignored `.claude/skills/`)
 - Tests: `.venv/Scripts/python -m pytest`
 - Schema changes: bump `SCHEMA_VERSION` in `db.py` and add a migration step (never edit the v1 schema in place
   once real data exists).

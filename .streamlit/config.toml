@@ -5,3 +5,10 @@ address = "localhost"
 [browser]
 gatherUsageStats = false
 serverAddress = "localhost"
+
+[client]
+# Hides the "Deploy" button (publishing online is not wanted for private data)
+toolbarMode = "minimal"
+
+[theme]
+primaryColor = "#6366F1"

@@ -43,10 +43,31 @@ def render():
     st.caption(f"Montant à déclarer = CA encaissé sur la période. Cotisations estimées à {acc.total_rate:.1f} %. "
                "Déclaration sur autoentrepreneur.urssaf.fr, même si le CA est de 0 €.")
     today = date.today()
+    periods = [p for p in ledger.declaration_periods(year, acc) if p.start <= today]
     st.dataframe(
         [{"Période": p.label, "CA à déclarer": fmt_eur(p.turnover), "Cotisations estimées": fmt_eur(p.contributions),
-          "Date limite": p.deadline.strftime("%d/%m/%Y"),
-          "Statut": "en cours" if p.end >= today else ("à déclarer" if today <= p.deadline else "échue")}
-         for p in ledger.declaration_periods(year, acc) if p.start <= today],
+          "Date limite": p.deadline.strftime("%d/%m/%Y"), "Statut": p.status(today),
+          "Déclarée le": p.declared_on.strftime("%d/%m/%Y") if p.declared_on else ""}
+         for p in periods],
         hide_index=True, width="stretch",
     )
+
+    to_declare = [p for p in periods if p.end < today and not p.declared_on]
+    declared = [p for p in periods if p.declared_on]
+    if to_declare:
+        by_key = {p.key: p for p in to_declare}
+        with st.container(border=True):
+            st.markdown("**Marquer une période comme déclarée**")
+            with st.container(horizontal=True, vertical_alignment="bottom"):
+                key = st.selectbox("Période", list(by_key), format_func=lambda k: by_key[k].label, width=220)
+                declared_on = st.date_input("Déclarée le", today, max_value=today, format="DD/MM/YYYY", width=160)
+                if st.button("Valider", icon=":material/task_alt:", type="primary"):
+                    ledger.mark_declared(by_key[key], declared_on)
+                    st.rerun()
+    if declared:
+        with st.expander("Annuler un marquage fait par erreur"):
+            by_key = {p.key: p for p in declared}
+            key = st.selectbox("Période déclarée", list(by_key), format_func=lambda k: by_key[k].label)
+            if st.button("Annuler le marquage", icon=":material/undo:"):
+                ledger.unmark_declared(key)
+                st.rerun()

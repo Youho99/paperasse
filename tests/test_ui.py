@@ -26,3 +26,14 @@ def test_pages_render_with_data(page, make_draft):
     documents.new_credit_note(invoice.id)
     make_draft()
     assert not _run(page).exception
+
+
+def test_account_edit_and_save(my_account):
+    at = AppTest.from_string("from paperasse.ui import account_page\naccount_page.render()", default_timeout=30).run()
+    at.button(key="edit_bank").click().run()
+    at.text_input(key="in_bank_bic").set_value("ccbpfrpp")
+    save = next(b for b in at.button if b.label == "Enregistrer")
+    save.click().run()
+    assert not at.exception
+    from paperasse import account
+    assert account.load().bic == "CCBPFRPP"
