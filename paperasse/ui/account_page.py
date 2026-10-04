@@ -1,6 +1,8 @@
 """'Mon compte': read-only cards, one per section, each with its own edit mode."""
 from dataclasses import dataclass, field
 
+from datetime import date
+
 import streamlit as st
 
 from paperasse import account, rules
@@ -53,6 +55,10 @@ SECTIONS = {
         Field("versement_liberatoire", "Versement libératoire de l'impôt", "bool",
               display=lambda v: "Oui" if v else "Non"),
         Field("vl_rate", "Taux du versement libératoire", "rate", display=lambda v: f"{v:.1f} %"),
+        Field("activity_start", "Début d'activité", "date",
+              display=lambda v: date.fromisoformat(v).strftime("%d/%m/%Y") if v else ""),
+        Field("acre", "ACRE (aide à la création)", "bool", help="Cotisations sociales réduites au début de l'activité.",
+              display=lambda v: "Oui" if v else "Non"),
     ]),
 }
 
@@ -68,6 +74,8 @@ def _input(f: Field, value, key: str):
         return st.number_input(f.label, 0, 60, int(value), help=f.help or None, key=key)
     if f.kind == "rate":
         return st.number_input(f"{f.label} (%)", 0.0, 50.0, float(value), 0.1, help=f.help or None, key=key)
+    if f.kind == "date":
+        return st.date_input(f.label, date.fromisoformat(value) if value else None, format="DD/MM/YYYY", key=key)
     if f.kind == "bool":
         return st.toggle(f.label, bool(value), key=key)
     if f.kind == "category":
@@ -97,6 +105,11 @@ def _card(section: str, acc: account.Account) -> None:
             if section == "urssaf":
                 st.caption(f"Prélèvement total estimé : **{acc.total_rate:.1f} %** du CA encaissé. "
                            "Taux 2026 indicatifs, à vérifier sur autoentrepreneur.urssaf.fr.")
+                if acc.acre and not acc.activity_start:
+                    st.warning("Indique la date de début d'activité pour appliquer l'ACRE.")
+                elif acc.acre_end():
+                    st.caption(f"ACRE : cotisations sociales réduites de {acc.acre_reduction():.0%} jusqu'au "
+                               f"{acc.acre_end():%d/%m/%Y} (taux total {acc.rate_on(acc.acre_end()):.1f} %).")
             return
 
         with st.form(f"form_{section}", border=False):
@@ -114,6 +127,10 @@ def _card(section: str, acc: account.Account) -> None:
             for attr, value in values.items():
                 if isinstance(value, str):
                     value = value.strip()
+                elif isinstance(value, date):
+                    value = value.isoformat()
+                elif value is None and attr == "activity_start":
+                    value = ""
                 setattr(acc, attr, value if value is not None else getattr(acc, attr))
             acc.iban, acc.bic = acc.iban.upper(), acc.bic.upper()
             if reset:

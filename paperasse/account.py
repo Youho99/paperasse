@@ -1,6 +1,7 @@
 """The user's own business info ("Mon compte"), stored as JSON in the settings table."""
 import json
 from dataclasses import asdict, dataclass, fields
+from datetime import date
 
 from . import db, rules
 from .validators import is_valid_bic, is_valid_fr_vat, is_valid_iban, is_valid_siret
@@ -35,6 +36,8 @@ class Account:
     cfp_rate: float = rules.CATEGORIES["bnc"].cfp_rate
     versement_liberatoire: bool = False
     vl_rate: float = rules.CATEGORIES["bnc"].vl_rate
+    activity_start: str = ""  # ISO date, needed for ACRE
+    acre: bool = False
 
     @property
     def siren(self) -> str:
@@ -46,10 +49,34 @@ class Account:
 
     @property
     def total_rate(self) -> float:
+        """Full rate, without ACRE."""
         rate = self.social_rate + self.cfp_rate
         if self.versement_liberatoire:
             rate += self.vl_rate
         return rate
+
+    def acre_end(self) -> date | None:
+        """Last day of ACRE: end of the 3rd civil quarter following the quarter of the start of activity."""
+        if not (self.acre and self.activity_start):
+            return None
+        start = date.fromisoformat(self.activity_start)
+        quarter = (start.month - 1) // 3 + 3  # 0-based quarter index, +3 quarters
+        year, q = start.year + quarter // 4, quarter % 4
+        end_month = 3 * q + 3
+        return date(year, end_month, 31 if end_month in (3, 12) else 30)
+
+    def acre_reduction(self) -> float:
+        if not (self.acre and self.activity_start):
+            return 0.0
+        start = date.fromisoformat(self.activity_start)
+        return rules.ACRE_REDUCTION_BEFORE if start < date(*rules.ACRE_REFORM_DATE) else rules.ACRE_REDUCTION_AFTER
+
+    def rate_on(self, day: date) -> float:
+        """Total rate applicable to turnover cashed on that day (ACRE only reduces social contributions)."""
+        end = self.acre_end()
+        if end and day <= end:
+            return self.total_rate - self.social_rate * self.acre_reduction()
+        return self.total_rate
 
     def problems(self) -> list[str]:
         """Blocking issues that prevent issuing a valid invoice."""

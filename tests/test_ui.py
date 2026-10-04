@@ -67,3 +67,15 @@ def test_overdue_invoice_shows_reminders(make_draft):
     assert any(s.value == "Relance" for s in at.subheader)
     dash = AppTest.from_string("from paperasse.ui import dashboard\ndashboard.render()", default_timeout=30).run()
     assert not dash.exception and any(b.label == "Relancer" for b in dash.button)
+
+
+def test_account_urssaf_acre_edit(my_account):
+    at = AppTest.from_string("from paperasse.ui import account_page\naccount_page.render()", default_timeout=30).run()
+    at.button(key="edit_urssaf").click().run()
+    at.date_input(key="in_urssaf_activity_start").set_value(date(2026, 8, 15))
+    at.toggle(key="in_urssaf_acre").set_value(True)
+    next(b for b in at.button if b.label == "Enregistrer").click().run()
+    assert not at.exception
+    from paperasse import account
+    acc = account.load()
+    assert acc.activity_start == "2026-08-15" and acc.acre and acc.acre_end() == date(2027, 6, 30)

@@ -100,14 +100,15 @@ def render():
     month_ca = ledger.turnover(today.replace(day=1), today)
     pending = sum((d.balance for d in documents.list_documents()
                    if d.kind == "invoice" and not d.is_draft and d.balance > 0), Decimal("0"))
-    contributions = year_ca * Decimal(str(acc.total_rate)) / 100
+    contributions = sum((p.contributions for p in ledger.declaration_periods(today.year, acc) if p.start <= today),
+                        Decimal("0"))
 
     with st.container(horizontal=True):
         st.metric(f"CA encaissé {today.year}", fmt_eur(year_ca), border=True)
         st.metric("CA encaissé ce mois", fmt_eur(month_ca), border=True)
         st.metric("En attente de paiement", fmt_eur(pending), border=True)
         st.metric(f"Cotisations estimées {today.year}", fmt_eur(contributions), border=True,
-                  help=f"{acc.total_rate:.1f} % du CA encaissé")
+                  help=f"{acc.total_rate:.1f} % du CA encaissé" + (" (réduit pendant l'ACRE)" if acc.acre_end() else ""))
 
     st.subheader("À faire")
     if not _todos(today):

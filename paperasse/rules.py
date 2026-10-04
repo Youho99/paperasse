@@ -25,6 +25,12 @@ LEGAL_INTEREST_RATES = {
 LATE_PENALTY_MULTIPLIER = 3
 RECOVERY_FEE = 40  # € per unpaid invoice, business clients only
 
+# ACRE: reduced social contributions until the end of the 3rd civil quarter after the start of activity.
+# Reduction is 50 % for activities started before 01/07/2026, 25 % from that date.
+ACRE_REFORM_DATE = (2026, 7, 1)
+ACRE_REDUCTION_BEFORE = 0.50
+ACRE_REDUCTION_AFTER = 0.25
+
 CFE_EXEMPTION_LIMIT = 5_000  # no CFE when annual turnover <= this amount
 DEDICATED_ACCOUNT_LIMIT = 10_000  # dedicated bank account required above this, 2 years in a row
 INACTIVITY_MONTHS = 24  # automatic deregistration after this many months without turnover

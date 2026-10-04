@@ -99,7 +99,6 @@ def _declarations() -> dict[str, tuple[date | None, Decimal | None]]:
 
 def declaration_periods(year: int, acc: account_mod.Account | None = None) -> list[Period]:
     acc = acc or account_mod.load()
-    rate = Decimal(str(acc.total_rate)) / 100
     if acc.declaration_frequency == "quarterly":
         bounds = [(f"{year}-T{q}", f"T{q} {year}", date(year, 3 * q - 2, 1), _month_end(year, 3 * q))
                   for q in range(1, 5)]
@@ -114,6 +113,7 @@ def declaration_periods(year: int, acc: account_mod.Account | None = None) -> li
         next_year = end.year + (1 if end.month == 12 else 0)
         deadline = _month_end(next_year, next_month)  # end of the month following the period
         ca = sum((e.amount for e in year_entries if start <= e.date <= end), Decimal("0"))
+        rate = Decimal(str(acc.rate_on(start))) / 100
         is_declared = key in declared
         declared_on, declared_amount = declared.get(key, (None, None))
         periods.append(Period(key, label, start, end, deadline, ca, round_cents(ca * rate),
