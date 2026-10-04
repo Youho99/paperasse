@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import config
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE settings (
@@ -194,6 +194,41 @@ MIGRATIONS = {
     4: """
     -- Sendings now also record payment reminders: 'sent', 'reminder1', 'reminder2', 'reminder3'.
     ALTER TABLE document_sendings ADD COLUMN kind TEXT NOT NULL DEFAULT 'sent';
+    """,
+    5: """
+    -- Closed years: the yearly report is archived with its hash and the year's cash-ins are frozen.
+    CREATE TABLE year_closures (
+        year          INTEGER PRIMARY KEY,
+        closed_at     TEXT NOT NULL,
+        report_path   TEXT NOT NULL,
+        report_sha256 TEXT NOT NULL
+    );
+
+    CREATE TRIGGER payments_closed_insert BEFORE INSERT ON payments
+    WHEN CAST(substr(NEW.date, 1, 4) AS INTEGER) IN (SELECT year FROM year_closures)
+    BEGIN
+        SELECT RAISE(ABORT, 'This year is closed: its cash-ins can no longer change');
+    END;
+
+    CREATE TRIGGER payments_closed_update BEFORE UPDATE ON payments
+    WHEN CAST(substr(OLD.date, 1, 4) AS INTEGER) IN (SELECT year FROM year_closures)
+      OR CAST(substr(NEW.date, 1, 4) AS INTEGER) IN (SELECT year FROM year_closures)
+    BEGIN
+        SELECT RAISE(ABORT, 'This year is closed: its cash-ins can no longer change');
+    END;
+
+    CREATE TRIGGER payments_closed_delete BEFORE DELETE ON payments
+    WHEN CAST(substr(OLD.date, 1, 4) AS INTEGER) IN (SELECT year FROM year_closures)
+    BEGIN
+        SELECT RAISE(ABORT, 'This year is closed: its cash-ins can no longer change');
+    END;
+
+    CREATE TRIGGER documents_closed_issue BEFORE UPDATE ON documents
+    WHEN NEW.issue_date IS NOT NULL
+      AND CAST(substr(NEW.issue_date, 1, 4) AS INTEGER) IN (SELECT year FROM year_closures)
+    BEGIN
+        SELECT RAISE(ABORT, 'This year is closed: no document can be issued in it');
+    END;
     """,
 }
 

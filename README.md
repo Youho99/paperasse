@@ -39,6 +39,7 @@ Tout tourne sur ton ordinateur. Aucune donnée n'est envoyée nulle part (seule 
   - Inactivité (radiation après 24 mois sans chiffre d'affaires).
 - **Checklist des obligations** : plateforme agréée, espace impots.gouv, n° de TVA…
 - **Sauvegardes** en un clic : un zip contenant la base et tous les PDF.
+- **Clôture annuelle** : rapport PDF de l'année (livre des recettes, factures avec empreintes, déclarations) archivé, et encaissements de l'année figés.
 
 ## Installation
 

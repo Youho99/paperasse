@@ -9,7 +9,7 @@ INVOICES = st.Page(documents_page.render, title="Factures", icon=":material/rece
 CLIENTS = st.Page(clients_page.render, title="Clients", icon=":material/group:", url_path="clients")
 LEDGER = st.Page(ledger_page.render, title="Recettes & URSSAF", icon=":material/account_balance:", url_path="recettes")
 CHECKLIST = st.Page(checklist_page.render, title="Obligations", icon=":material/checklist:", url_path="obligations")
-BACKUP = st.Page(backup_page.render, title="Sauvegarde", icon=":material/backup:", url_path="sauvegarde")
+BACKUP = st.Page(backup_page.render, title="Sauvegarde & clôture", icon=":material/backup:", url_path="sauvegarde")
 ACCOUNT = st.Page(account_page.render, title="Mon compte", icon=":material/person:", url_path="compte")
 
 PAGES = {
