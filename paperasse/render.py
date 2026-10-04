@@ -64,7 +64,7 @@ def epc_payload(doc) -> str:
         seller["bic"].strip().upper(),
         seller["bank_holder"][:70],
         normalize_iban(seller["iban"]),
-        f"EUR{round_cents(Decimal(doc.total)):.2f}",
+        f"EUR{round_cents(Decimal(getattr(doc, 'net_due', doc.total))):.2f}",
         "",  # purpose code
         "",  # structured reference (RF...)
         f"Facture {doc.number}"[:140],  # unstructured remittance information
@@ -119,7 +119,7 @@ def _draw_pdf(doc) -> bytes:
 
     # --- Title (top right)
     c.setFont(BOLD, 20)
-    c.drawRightString(right, y, TITLES[doc.kind])
+    c.drawRightString(right, y, "FACTURE D'ACOMPTE" if getattr(doc, "is_deposit", False) else TITLES[doc.kind])
     c.setFont(FONT, 9.5)
     header = [f"N° {doc.number}", f"Date : {fmt_date(doc.issue_date)}"]
     if doc.kind == "invoice":
@@ -201,6 +201,13 @@ def _draw_pdf(doc) -> bytes:
     y -= 14
     c.drawRightString(right - 35 * mm, y, "TVA")
     c.drawRightString(col_total, y, fmt_eur(0))
+    if getattr(doc, "prepaid", Decimal("0")):
+        # Final invoice: deposits already invoiced are deducted from the amount to pay
+        for number, issued, amount in doc.deposits:
+            y -= 14
+            c.drawRightString(right - 35 * mm, y, f"Acompte facture n° {number} du {fmt_date(issued)}")
+            c.drawRightString(col_total, y, f"- {fmt_eur(amount)}")
+        total = doc.net_due
     y -= 17
     c.setFont(BOLD, 11)
     c.drawRightString(right - 35 * mm, y, {"invoice": "Net à payer", "credit_note": "Montant de l'avoir",
@@ -211,7 +218,7 @@ def _draw_pdf(doc) -> bytes:
     c.drawRightString(col_total, y, rules.VAT_EXEMPTION_TEXT)
 
     # --- Payment
-    if doc.kind == "invoice":
+    if doc.kind == "invoice" and doc.net_due > 0:
         y -= 30
         c.setFont(BOLD, 9.5)
         c.drawString(left, y, "Paiement par virement bancaire")
@@ -322,6 +329,10 @@ def build_facturx_xml(doc) -> bytes:
     notes = [(rules.VAT_EXEMPTION_TEXT, None)]
     if doc.notes.strip():
         notes.append((doc.notes.strip(), None))
+    if doc.deposits:
+        notes.append(("Acomptes déduits : " + ", ".join(
+            f"facture n° {number} du {fmt_date(issued)} ({fmt_eur(amount)})" for number, issued, amount in doc.deposits
+        ), None))
     # Subject codes required by the French reform: AAB = discount, PMD = penalties, PMT = recovery fee
     notes.append((rules.NO_DISCOUNT_TEXT, "AAB"))
     notes.append((rules.LATE_PAYMENT_TEXT, "PMD"))
@@ -400,7 +411,7 @@ def build_facturx_xml(doc) -> bytes:
         "</ram:GuidelineSpecifiedDocumentContextParameter></rsm:ExchangedDocumentContext>"
         "<rsm:ExchangedDocument>"
         f"<ram:ID>{x(doc.number)}</ram:ID>"
-        f"<ram:TypeCode>{TYPE_CODES[doc.kind]}</ram:TypeCode>"
+        f"<ram:TypeCode>{'386' if doc.is_deposit else TYPE_CODES[doc.kind]}</ram:TypeCode>"
         f'<ram:IssueDateTime><udt:DateTimeString format="102">{_date102(doc.issue_date)}</udt:DateTimeString>'
         "</ram:IssueDateTime>"
         f"{notes_xml}"
@@ -435,7 +446,8 @@ def build_facturx_xml(doc) -> bytes:
         f"<ram:TaxBasisTotalAmount>{total}</ram:TaxBasisTotalAmount>"
         '<ram:TaxTotalAmount currencyID="EUR">0.00</ram:TaxTotalAmount>'
         f"<ram:GrandTotalAmount>{total}</ram:GrandTotalAmount>"
-        f"<ram:DuePayableAmount>{total}</ram:DuePayableAmount>"
+        + (f"<ram:TotalPrepaidAmount>{_amount(doc.prepaid)}</ram:TotalPrepaidAmount>" if doc.prepaid else "")
+        + f"<ram:DuePayableAmount>{_amount(doc.net_due)}</ram:DuePayableAmount>"
         "</ram:SpecifiedTradeSettlementHeaderMonetarySummation>"
         f"{invoice_ref}"
         "</ram:ApplicableHeaderTradeSettlement>"

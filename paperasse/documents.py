@@ -66,10 +66,32 @@ class Document:
     credited_issue_date: date | None = None
     credit_total: Decimal = Decimal("0")  # sum of issued credit notes on this invoice
     sent_on: date | None = None  # last time it was sent to the client
+    invoice_type: str = "standard"  # or "deposit" (facture d'acompte)
+    quote_id: int | None = None
+    deposit_ids: list[int] = field(default_factory=list)  # deposit invoices deducted by this (final) invoice
+    deposits: list[tuple[str, date, Decimal]] = field(default_factory=list)  # (number, issue date, total)
+    issued_prepaid: Decimal | None = None
 
     @property
     def label(self) -> str:
+        if self.is_deposit:
+            return "Facture d'acompte"
         return KIND_LABELS[self.kind]
+
+    @property
+    def is_deposit(self) -> bool:
+        return self.kind == "invoice" and self.invoice_type == "deposit"
+
+    @property
+    def prepaid(self) -> Decimal:
+        """Deposits already invoiced and deducted from this final invoice."""
+        if self.issued_prepaid is not None:
+            return self.issued_prepaid
+        return sum((total for _, _, total in self.deposits), Decimal("0"))
+
+    @property
+    def net_due(self) -> Decimal:
+        return self.total - self.prepaid
 
     @property
     def is_draft(self) -> bool:
@@ -89,7 +111,7 @@ class Document:
     def balance(self) -> Decimal:
         """Amount still expected from the client (invoice) or to refund (credit note)."""
         if self.kind == "invoice":
-            return self.total - self.credit_total - self.paid
+            return self.total - self.prepaid - self.credit_total - self.paid
         return self.total - self.paid
 
     def state(self, today: date | None = None) -> str:
@@ -98,7 +120,7 @@ class Document:
             return "Brouillon"
         if self.kind == "credit_note":
             return "Remboursé" if self.balance <= 0 else "Émis"
-        if self.credit_total >= self.total:
+        if self.credit_total and self.credit_total >= self.net_due:
             return "Annulée (avoir)"
         if self.balance <= 0:
             return "Payée"
@@ -146,6 +168,9 @@ def _from_row(conn, row) -> Document:
         buyer=json.loads(row["buyer_snapshot"]) if row["buyer_snapshot"] else None,
         pdf_path=row["pdf_path"],
         pdf_sha256=row["pdf_sha256"],
+        invoice_type=row["invoice_type"],
+        quote_id=row["quote_id"],
+        issued_prepaid=Decimal(row["prepaid"]) if row["prepaid"] is not None else None,
     )
     doc.lines = _load_lines(conn, doc.id)
     doc.payments = _load_payments(conn, doc.id)
@@ -154,6 +179,11 @@ def _from_row(conn, row) -> Document:
     if doc.credited_id:
         ref = conn.execute("SELECT number, issue_date FROM documents WHERE id = ?", (doc.credited_id,)).fetchone()
         doc.credited_number, doc.credited_issue_date = ref["number"], parse_date(ref["issue_date"])
+    deposits = conn.execute(
+        "SELECT d.id, d.number, d.issue_date, d.total FROM deposit_deductions x "
+        "JOIN documents d ON d.id = x.deposit_id WHERE x.final_id = ? ORDER BY d.number", (doc.id,)).fetchall()
+    doc.deposit_ids = [r["id"] for r in deposits]
+    doc.deposits = [(r["number"], parse_date(r["issue_date"]), Decimal(r["total"])) for r in deposits]
     if doc.kind == "invoice" and doc.id:
         credits = conn.execute(
             "SELECT total FROM documents WHERE credited_id = ? AND status = 'issued'", (doc.id,)
@@ -204,15 +234,17 @@ def save_draft(doc: Document) -> int:
     """Create or update a draft."""
     if doc.service_end < doc.service_start:
         raise ValueError("La fin de la période de prestation est avant son début.")
+    if doc.is_deposit and doc.deposit_ids:
+        raise ValueError("Une facture d'acompte ne peut pas déduire d'autres acomptes.")
     values = (
         doc.kind, doc.client_id, doc.credited_id, doc.service_start.isoformat(), doc.service_end.isoformat(),
-        doc.payment_days, doc.notes,
+        doc.payment_days, doc.notes, doc.invoice_type, doc.quote_id,
     )
     with db.transaction() as conn:
         if doc.id is None:
             cur = conn.execute(
                 "INSERT INTO documents (kind, client_id, credited_id, service_start, service_end, payment_days, "
-                "notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "notes, invoice_type, quote_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (*values, db.now_iso()),
             )
             doc.id = cur.lastrowid
@@ -220,11 +252,23 @@ def save_draft(doc: Document) -> int:
         else:
             conn.execute(
                 "UPDATE documents SET kind = ?, client_id = ?, credited_id = ?, service_start = ?, service_end = ?, "
-                "payment_days = ?, notes = ? WHERE id = ?",
+                "payment_days = ?, notes = ?, invoice_type = ?, quote_id = ? WHERE id = ?",
                 (*values, doc.id),
             )
         _write_lines(conn, doc.id, doc.lines)
+        conn.execute("DELETE FROM deposit_deductions WHERE final_id = ?", (doc.id,))
+        for deposit_id in doc.deposit_ids:
+            conn.execute("INSERT INTO deposit_deductions (final_id, deposit_id) VALUES (?, ?)", (doc.id, deposit_id))
     return doc.id
+
+
+def available_deposits(client_id: int, final_id: int | None = None) -> list[Document]:
+    """Issued deposit invoices of this client not yet deducted by another invoice."""
+    with db.connect() as conn:
+        used = {r[0] for r in conn.execute("SELECT deposit_id FROM deposit_deductions WHERE final_id IS NOT ?",
+                                           (final_id,))}
+    return [d for d in list_documents() if d.is_deposit and not d.is_draft and d.client_id == client_id
+            and d.id not in used and d.credit_total < d.total]
 
 
 def delete_draft(doc_id: int) -> None:
@@ -277,6 +321,8 @@ def issue_problems(doc: Document, issue_date: date) -> list[str]:
             problems.append(f"Ligne {i} : quantité ou prix invalide")
     if doc.total <= 0:
         problems.append("Le total doit être positif")
+    if doc.prepaid > doc.total:
+        problems.append("Les acomptes déduits dépassent le total de la facture")
     if issue_date > date.today():
         problems.append("La date d'émission ne peut pas être dans le futur")
     last = _last_issue_date()
@@ -321,6 +367,7 @@ def issue(doc_id: int, issue_date: date | None = None) -> Document:
         doc.issue_date = issue_date
         doc.due_date = issue_date + timedelta(days=doc.payment_days)
         doc.issued_total = doc.total
+        doc.issued_prepaid = doc.prepaid if doc.deposits else None
         doc.seller = account_mod.snapshot(account_mod.load())
         doc.buyer = clients_mod.snapshot(clients_mod.get(doc.client_id))
         doc.status = "issued"
@@ -337,11 +384,13 @@ def issue(doc_id: int, issue_date: date | None = None) -> Document:
             doc.pdf_path, doc.pdf_sha256 = rel_path, hashlib.sha256(pdf_bytes).hexdigest()
             conn.execute(
                 "UPDATE documents SET status = 'issued', number = ?, issue_date = ?, due_date = ?, total = ?, "
-                "seller_snapshot = ?, buyer_snapshot = ?, pdf_path = ?, pdf_sha256 = ?, issued_at = ? WHERE id = ?",
+                "seller_snapshot = ?, buyer_snapshot = ?, pdf_path = ?, pdf_sha256 = ?, issued_at = ?, prepaid = ? "
+                "WHERE id = ?",
                 (
                     doc.number, doc.issue_date.isoformat(), doc.due_date.isoformat(), str(doc.issued_total),
                     json.dumps(doc.seller, ensure_ascii=False), json.dumps(doc.buyer, ensure_ascii=False),
-                    doc.pdf_path, doc.pdf_sha256, db.now_iso(), doc.id,
+                    doc.pdf_path, doc.pdf_sha256, db.now_iso(),
+                    str(doc.issued_prepaid) if doc.issued_prepaid is not None else None, doc.id,
                 ),
             )
             db.log(conn, "document.issue", {"id": doc.id, "number": doc.number, "sha256": doc.pdf_sha256})

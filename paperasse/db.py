@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import config
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 SCHEMA = """
 CREATE TABLE settings (
@@ -309,6 +309,31 @@ MIGRATIONS = {
         document_id INTEGER REFERENCES documents(id) ON DELETE SET NULL,
         imported_at TEXT NOT NULL
     );
+    """,
+    8: """
+    -- Deposit invoices ("factures d'acompte", Factur-X type 386) and final invoices deducting them.
+    ALTER TABLE documents ADD COLUMN invoice_type TEXT NOT NULL DEFAULT 'standard'
+        CHECK (invoice_type IN ('standard', 'deposit'));
+    ALTER TABLE documents ADD COLUMN quote_id INTEGER REFERENCES quotes(id) ON DELETE SET NULL;
+    ALTER TABLE documents ADD COLUMN prepaid TEXT;           -- deposits deducted, frozen at issue time
+
+    CREATE TABLE deposit_deductions (
+        final_id   INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+        deposit_id INTEGER NOT NULL UNIQUE REFERENCES documents(id) ON DELETE RESTRICT,
+        PRIMARY KEY (final_id, deposit_id)
+    );
+
+    CREATE TRIGGER deductions_lock_insert BEFORE INSERT ON deposit_deductions
+    WHEN (SELECT status FROM documents WHERE id = NEW.final_id) = 'issued'
+    BEGIN
+        SELECT RAISE(ABORT, 'Issued documents are locked and cannot be modified');
+    END;
+
+    CREATE TRIGGER deductions_lock_delete BEFORE DELETE ON deposit_deductions
+    WHEN (SELECT status FROM documents WHERE id = OLD.final_id) = 'issued'
+    BEGIN
+        SELECT RAISE(ABORT, 'Issued documents are locked and cannot be modified');
+    END;
     """,
 }
 

@@ -81,9 +81,13 @@ def _render_draft(doc: documents.Document, all_clients):
 
     with st.form(f"draft_{doc.id}"):
         if doc.kind == "invoice":
-            doc.client_id = st.selectbox("Client", client_ids,
+            c1, c2 = st.columns([3, 2])
+            doc.client_id = c1.selectbox("Client", client_ids,
                                          client_ids.index(doc.client_id) if doc.client_id in client_ids else 0,
                                          format_func=names.get)
+            doc.invoice_type = c2.segmented_control(
+                "Type", ["standard", "deposit"], default=doc.invoice_type,
+                format_func={"standard": "Facture", "deposit": "Facture d'acompte"}.get) or doc.invoice_type
         c1, c2, c3 = st.columns(3)
         doc.service_start = c1.date_input("Début de la prestation", doc.service_start, format="DD/MM/YYYY")
         doc.service_end = c2.date_input("Fin de la prestation", doc.service_end, format="DD/MM/YYYY")
@@ -91,6 +95,13 @@ def _render_draft(doc: documents.Document, all_clients):
             doc.payment_days = c3.number_input("Délai de paiement (jours)", 0, 60, doc.payment_days)
 
         rows = lines_editor(doc.lines, f"lines_{doc.id}")
+        if doc.kind == "invoice" and not doc.is_deposit:
+            deposits = documents.available_deposits(doc.client_id, doc.id)
+            if deposits:
+                labels = {d.id: f"{d.number} du {d.issue_date:%d/%m/%Y} — {fmt_eur(d.total)}" for d in deposits}
+                doc.deposit_ids = st.multiselect(
+                    "Acomptes à déduire", list(labels), [i for i in doc.deposit_ids if i in labels],
+                    format_func=labels.get, help="Factures d'acompte déjà émises pour ce client.")
         doc.notes = st.text_area("Notes imprimées sur la facture (optionnel)", doc.notes)
         if st.form_submit_button("Enregistrer le brouillon", type="primary"):
             doc.lines = rows_to_lines(rows)
@@ -101,7 +112,11 @@ def _render_draft(doc: documents.Document, all_clients):
             except ValueError as err:
                 st.error(str(err))
 
-    st.metric("Total", fmt_eur(doc.total))
+    with st.container(horizontal=True):
+        st.metric("Total", fmt_eur(doc.total), border=True)
+        if doc.prepaid:
+            st.metric("Acomptes déduits", fmt_eur(doc.prepaid), border=True)
+            st.metric("Net à payer", fmt_eur(doc.net_due), border=True)
     st.caption(f"Période : {period_label(doc.service_start, doc.service_end)} — {rules.VAT_EXEMPTION_TEXT}")
 
     st.subheader("Émettre")

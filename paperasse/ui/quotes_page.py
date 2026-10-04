@@ -130,7 +130,14 @@ def _render_issued(q: quotes.Quote) -> None:
             if st.button("Voir la facture", icon=":material/receipt_long:"):
                 _open_invoice(q.invoice_id)
         else:
-            st.caption("Transforme le devis en brouillon de facture (lignes reprises), à relire puis émettre.")
+            with st.container(horizontal=True, vertical_alignment="bottom"):
+                pct = st.number_input("Acompte (%)", 1, 100, 30, width=130)
+                if st.button("Facture d'acompte", icon=":material/payments:",
+                             help="Brouillon de facture d'acompte, à déduire ensuite de la facture finale."):
+                    from decimal import Decimal
+                    _open_invoice(quotes.to_deposit(q.id, Decimal(pct), date.today()))
+            st.caption("Transforme le devis en brouillon de facture finale (lignes reprises, acomptes déduits), "
+                       "à relire puis émettre.")
             with st.container(horizontal=True, vertical_alignment="bottom"):
                 start = st.date_input("Début de la prestation", q.decided_on, format="DD/MM/YYYY", width=170)
                 end = st.date_input("Fin de la prestation", date.today(), format="DD/MM/YYYY", width=170)

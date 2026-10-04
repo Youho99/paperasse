@@ -26,12 +26,14 @@ def _signature(seller: dict) -> str:
 
 def invoice_draft(doc) -> Draft:
     seller, buyer = doc.seller, doc.buyer
-    label = "la facture" if doc.kind == "invoice" else "l'avoir"
+    label = {"Facture": "la facture", "Avoir": "l'avoir", "Facture d'acompte": "la facture d'acompte"}[doc.label]
     body = (
         "Bonjour,\n\n"
         f"Veuillez trouver ci-joint {label} n° {doc.number} d'un montant de {fmt_eur(doc.total)}, "
         f"relative à la période : {period_label(doc.service_start, doc.service_end)}.\n"
     )
+    if doc.kind == "invoice" and doc.prepaid:
+        body += f"Après déduction des acomptes déjà versés, le reste à payer est de {fmt_eur(doc.net_due)}.\n"
     if doc.kind == "invoice":
         body += (f"Elle est payable par virement avant le {fmt_date(doc.due_date)}. "
                  "Les coordonnées bancaires et un QR code de paiement figurent sur la facture.\n")

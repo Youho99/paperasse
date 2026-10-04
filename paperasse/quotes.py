@@ -14,7 +14,7 @@ from . import account as account_mod
 from . import clients as clients_mod
 from . import config, db, documents
 from .documents import Line
-from .money import parse_date, to_decimal
+from .money import fmt_eur, parse_date, round_cents, to_decimal
 
 STATUS_LABELS = {"draft": "Brouillon", "issued": "En attente de réponse", "accepted": "Accepté", "refused": "Refusé"}
 
@@ -188,16 +188,33 @@ def reopen(quote_id: int) -> None:
                      "AND status IN ('accepted', 'refused')", (quote_id,))
 
 
+def to_deposit(quote_id: int, percent: Decimal, on: date) -> int:
+    """Deposit invoice draft ("facture d'acompte") for a share of an accepted quote."""
+    q = get(quote_id)
+    if q.status != "accepted":
+        raise ValueError("Seul un devis accepté peut donner lieu à un acompte.")
+    amount = round_cents(q.total * Decimal(percent) / 100)
+    subject = f" — {q.title}" if q.title else ""
+    doc = documents.Document(
+        kind="invoice", invoice_type="deposit", quote_id=q.id, client_id=q.client_id, service_start=on,
+        service_end=on, payment_days=account_mod.load().payment_days,
+        lines=[Line(f"Acompte de {percent:g} % sur devis n° {q.number}{subject}", Decimal("1"), "lump", amount)],
+        notes=f"Acompte sur devis n° {q.number} du {q.issue_date:%d/%m/%Y} (montant total {fmt_eur(q.total)}).",
+    )
+    return documents.save_draft(doc)
+
+
 def to_invoice(quote_id: int, service_start: date, service_end: date) -> int:
-    """Invoice draft with the quote's lines. The quote keeps a link to it."""
+    """Final invoice draft with the quote's lines, deducting the deposits invoiced for this quote."""
     q = get(quote_id)
     if q.status != "accepted":
         raise ValueError("Seul un devis accepté peut être facturé.")
+    deposits = [d.id for d in documents.available_deposits(q.client_id) if d.quote_id == q.id]
     doc = documents.Document(
-        kind="invoice", client_id=q.client_id, service_start=service_start, service_end=service_end,
+        kind="invoice", quote_id=q.id, client_id=q.client_id, service_start=service_start, service_end=service_end,
         payment_days=account_mod.load().payment_days,
         lines=[Line(l.description, l.quantity, l.unit, l.unit_price) for l in q.lines],
-        notes=f"Selon devis n° {q.number} du {q.issue_date:%d/%m/%Y}.",
+        notes=f"Selon devis n° {q.number} du {q.issue_date:%d/%m/%Y}.", deposit_ids=deposits,
     )
     doc_id = documents.save_draft(doc)
     with db.transaction() as conn:
