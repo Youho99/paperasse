@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import streamlit as st
 
-from paperasse import account, clients, config, documents, figures, ledger, quotes, recurring
+from paperasse import account, clients, config, documents, figures, ledger, quotes, recurring, updates
 from paperasse.money import fmt_eur
 from paperasse.ui import charts
 
@@ -159,3 +159,14 @@ def render():
     if alerts:
         for alert in alerts:
             ALERT_RENDERERS[alert.level](alert.message)
+
+    behind = _commits_behind()
+    if behind:
+        st.info(f"Une nouvelle version de Paperasse est disponible ({behind} changement(s)). Ferme la console "
+                "Paperasse puis relance **Paperasse.bat** : la mise à jour s'installe toute seule.",
+                icon=":material/system_update:")
+
+
+@st.cache_data(ttl="1d", show_spinner=False)
+def _commits_behind() -> int | None:
+    return updates.commits_behind()

@@ -71,6 +71,15 @@ Au premier lancement, commence par :
 2. **Clients** : ajoute un client.
 3. **Factures** : crée ta première facture.
 
+## Mises à jour
+
+Si tu as installé Paperasse avec `git clone`, `Paperasse.bat` récupère automatiquement la dernière version
+(nouveaux taux, corrections) à chaque lancement. Si l'app reste ouverte plusieurs jours, le tableau de bord
+te prévient quand une nouvelle version est publiée. Tes données (`.data/`) ne sont jamais touchées par une
+mise à jour ; la base est migrée automatiquement au démarrage.
+
+Pour désactiver la vérification : variable d'environnement `PAPERASSE_NO_UPDATE_CHECK=1`.
+
 ## Tes données
 
 Toutes tes données sont dans le dossier caché **`.data/`**, à la racine du projet :
