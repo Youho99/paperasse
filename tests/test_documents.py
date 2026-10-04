@@ -99,3 +99,12 @@ def test_payment_flow_and_ledger(make_draft):
 def test_payment_refused_on_draft(make_draft):
     with pytest.raises(sqlite3.IntegrityError):
         documents.add_payment(make_draft(), DAY, "10", "transfer")
+
+
+def test_epc_qr_payload(make_draft):
+    from paperasse.render import epc_payload
+    doc = documents.issue(make_draft(amount="450", qty="3"), DAY)
+    lines = epc_payload(doc).split("\n")
+    assert lines[:4] == ["BCD", "002", "1", "SCT"]
+    assert lines[5:8] == ["Jeanne Exemple", "FR7630006000011234567890189", "EUR1350.00"]
+    assert lines[-1] == "Facture 2026-001"

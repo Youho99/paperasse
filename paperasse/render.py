@@ -16,6 +16,9 @@ import reportlab
 from PIL import ImageCms
 from pypdf import PdfWriter
 from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObject, StreamObject, TextStringObject
+from reportlab.graphics import renderPDF
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
@@ -51,6 +54,29 @@ def _address_lines(party: dict) -> list[str]:
     if party.get("country_code", "FR") != "FR":
         lines.append(party["country_code"])
     return lines
+
+
+def epc_payload(doc) -> str:
+    """SEPA credit transfer QR code content (EPC069-12 "GiroCode"), read by most banking apps."""
+    seller = doc.seller
+    return "\n".join([
+        "BCD", "002", "1", "SCT",
+        seller["bic"].strip().upper(),
+        seller["bank_holder"][:70],
+        normalize_iban(seller["iban"]),
+        f"EUR{round_cents(Decimal(doc.total)):.2f}",
+        "",  # purpose code
+        "",  # structured reference (RF...)
+        f"Facture {doc.number}"[:140],  # unstructured remittance information
+    ])
+
+
+def _draw_qr(c, data: str, x: float, y: float, size: float) -> None:
+    widget = QrCodeWidget(data, barLevel="M", barBorder=0)
+    x0, y0, x1, y1 = widget.getBounds()
+    drawing = Drawing(size, size, transform=[size / (x1 - x0), 0, 0, size / (y1 - y0), 0, 0])
+    drawing.add(widget)
+    renderPDF.draw(drawing, c, x, y)
 
 
 def _legal_notices(doc) -> list[str]:
@@ -192,7 +218,13 @@ def _draw_pdf(doc) -> bytes:
         ]
         for i, line in enumerate(payment_lines, start=1):
             c.drawString(left, y - i * 11, line)
-        y -= len(payment_lines) * 11
+        qr_size = 26 * mm
+        qr_x, qr_y = right - qr_size, y - qr_size + 4
+        _draw_qr(c, epc_payload(doc), qr_x, qr_y, qr_size)
+        c.setFont(FONT, 7)
+        c.drawCentredString(qr_x + qr_size / 2, qr_y - 9, "Scanner pour payer")
+        c.setFont(FONT, 8.5)
+        y -= max(len(payment_lines) * 11, qr_size)
 
     # --- Free notes
     if doc.notes.strip():
