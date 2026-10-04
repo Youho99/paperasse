@@ -1,0 +1,5 @@
+streamlit>=1.40
+reportlab>=4.0
+factur-x>=7.3,<8
+pypdf>=4.0
+pillow>=10.0

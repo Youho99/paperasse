@@ -1,0 +1,21 @@
+"""Entry point: `streamlit run app.py`"""
+import streamlit as st
+
+from paperasse.ui import account_page, backup_page, checklist_page, clients_page, dashboard, documents_page, ledger_page
+
+st.set_page_config(page_title="Paperasse", page_icon=":material/receipt_long:", layout="wide")
+
+pages = {
+    "": [
+        st.Page(dashboard.render, title="Tableau de bord", icon=":material/dashboard:", url_path="dashboard", default=True),
+        st.Page(documents_page.render, title="Factures", icon=":material/receipt_long:", url_path="factures"),
+        st.Page(clients_page.render, title="Clients", icon=":material/group:", url_path="clients"),
+        st.Page(ledger_page.render, title="Recettes & URSSAF", icon=":material/account_balance:", url_path="recettes"),
+    ],
+    "Administratif": [
+        st.Page(checklist_page.render, title="Obligations", icon=":material/checklist:", url_path="obligations"),
+        st.Page(backup_page.render, title="Sauvegarde", icon=":material/backup:", url_path="sauvegarde"),
+        st.Page(account_page.render, title="Mon compte", icon=":material/person:", url_path="compte"),
+    ],
+}
+st.navigation(pages).run()

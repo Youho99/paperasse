@@ -1,0 +1,64 @@
+"""French micro-entreprise rules and figures.
+
+These numbers change over time: check them yearly on urssaf.fr / impots.gouv.fr.
+Last checked: October 2026.
+"""
+from dataclasses import dataclass
+
+VAT_EXEMPTION_TEXT = "TVA non applicable, art. 293 B du CGI"
+VAT_EXEMPTION_CODE = "VATEX-FR-FRANCHISE"  # code used in e-invoices (Factur-X)
+
+LATE_PAYMENT_TEXT = (
+    "En cas de retard de paiement : pénalités au taux de 3 fois le taux d'intérêt légal."
+)
+RECOVERY_FEE_TEXT = (
+    "Indemnité forfaitaire pour frais de recouvrement de 40 € (art. L441-10 du Code de commerce)."
+)
+NO_DISCOUNT_TEXT = "Pas d'escompte pour paiement anticipé."
+
+CFE_EXEMPTION_LIMIT = 5_000  # no CFE when annual turnover <= this amount
+DEDICATED_ACCOUNT_LIMIT = 10_000  # dedicated bank account required above this, 2 years in a row
+INACTIVITY_MONTHS = 24  # automatic deregistration after this many months without turnover
+
+
+@dataclass(frozen=True)
+class Category:
+    key: str
+    label: str
+    social_rate: float  # % of cashed turnover
+    cfp_rate: float  # "contribution à la formation professionnelle", %
+    vl_rate: float  # optional "versement libératoire" of income tax, %
+    micro_ceiling: int  # max annual turnover to stay micro
+    vat_threshold: int  # VAT franchise base threshold
+    vat_threshold_high: int  # VAT franchise increased threshold (immediate loss above)
+
+
+CATEGORIES = {
+    "bnc": Category(
+        "bnc", "BNC - prestations de services libérales", 25.6, 0.2, 2.2, 83_600, 37_500, 41_250
+    ),
+    "bic_services": Category(
+        "bic_services", "BIC - prestations de services commerciales/artisanales", 21.2, 0.1, 1.7,
+        83_600, 37_500, 41_250,
+    ),
+    "bic_sales": Category(
+        "bic_sales", "BIC - vente de marchandises", 12.3, 0.1, 1.0, 203_100, 85_000, 93_500
+    ),
+}
+
+PAYMENT_METHODS = {
+    "transfer": "Virement",
+    "card": "Carte",
+    "check": "Chèque",
+    "cash": "Espèces",
+    "other": "Autre",
+}
+
+# UN/ECE Recommendation 20 unit codes used in Factur-X
+UNITS = {
+    "unit": ("unité", "C62"),
+    "hour": ("heure", "HUR"),
+    "day": ("jour", "DAY"),
+    "month": ("mois", "MON"),
+    "lump": ("forfait", "C62"),
+}

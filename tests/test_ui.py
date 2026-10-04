@@ -1,0 +1,28 @@
+"""Smoke tests: every page renders without exception, on empty and populated data."""
+from datetime import date
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from paperasse import documents
+
+PAGES = ["dashboard", "documents_page", "clients_page", "ledger_page", "checklist_page", "backup_page", "account_page"]
+
+
+def _run(page: str) -> AppTest:
+    at = AppTest.from_string(f"from paperasse.ui import {page}\n{page}.render()", default_timeout=30)
+    return at.run()
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_pages_render_empty(page):
+    assert not _run(page).exception
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_pages_render_with_data(page, make_draft):
+    invoice = documents.issue(make_draft(), date(2026, 10, 3))
+    documents.add_payment(invoice.id, date(2026, 10, 3), "100", "transfer")
+    documents.new_credit_note(invoice.id)
+    make_draft()
+    assert not _run(page).exception

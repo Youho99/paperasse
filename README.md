@@ -1,0 +1,112 @@
+# Paperasse
+
+Outil **local, gratuit et open source** pour gérer la paperasse d'une micro-entreprise (auto-entrepreneur) en France :
+factures conformes au format **Factur-X**, livre des recettes, déclarations URSSAF, obligations administratives.
+
+Tout tourne sur ton ordinateur. Aucune donnée n'est envoyée nulle part.
+
+## Fonctionnalités
+
+- **Factures et avoirs**
+  - Brouillon → émission → paiement.
+  - Numérotation chronologique et sans trou (`2026-001`, `2026-002`…).
+  - Une facture émise est **verrouillée**, y compris au niveau de la base de données. Pour la corriger, on fait un **avoir**.
+- **PDF Factur-X (profil EN 16931)**
+  - Un PDF/A-3 qui contient le XML de la facture, prêt pour la facturation électronique obligatoire de 2027.
+  - Le XML est validé contre le schéma officiel à chaque émission.
+- **Mentions légales intégrées**
+  - EI, SIRET, « TVA non applicable, art. 293 B du CGI », période de réalisation, échéance.
+  - Pénalités de retard, indemnité de 40 €, absence d'escompte.
+  - SIREN et TVA du client.
+- **Archivage** : chaque PDF émis est archivé en lecture seule avec son empreinte SHA-256. L'app vérifie qu'il n'a pas été modifié.
+- **Livre des recettes** : rempli automatiquement à chaque encaissement, exportable en CSV.
+- **URSSAF**
+  - Montant à déclarer par mois ou par trimestre, avec la date limite.
+  - Estimation des cotisations.
+- **Alertes**
+  - Seuils de franchise de TVA et plafond micro.
+  - CFE.
+  - Factures en retard.
+  - Inactivité (radiation après 24 mois sans chiffre d'affaires).
+- **Checklist des obligations** : plateforme agréée, espace impots.gouv, n° de TVA…
+- **Sauvegardes** en un clic : un zip contenant la base et tous les PDF.
+
+## Installation
+
+Il faut Python 3.10 ou plus récent.
+
+```bash
+git clone https://github.com/<toi>/paperasse.git
+cd paperasse
+python -m venv .venv
+.venv\Scripts\activate          # Windows  (Linux/Mac : source .venv/bin/activate)
+pip install -r requirements.txt
+```
+
+## Lancement
+
+```bash
+streamlit run app.py
+```
+
+Sous Windows, tu peux aussi double-cliquer sur `lancer.bat`.
+
+L'app s'ouvre dans le navigateur, sur `http://localhost:8501`.
+
+Au premier lancement, commence par :
+1. **Mon compte** : renseigne tes infos, ta banque et ta catégorie URSSAF.
+2. **Clients** : ajoute un client.
+3. **Factures** : crée ta première facture.
+
+## Tes données
+
+Toutes tes données sont dans le dossier caché **`.data/`**, à la racine du projet :
+
+- la base SQLite ;
+- les PDF émis ;
+- les sauvegardes.
+
+Ce dossier est **ignoré par git** : tes infos personnelles (IBAN, clients, factures) ne partent jamais sur GitHub.
+
+Pour mettre les données ailleurs, définis la variable d'environnement `PAPERASSE_DATA_DIR`.
+
+L'app n'écoute que sur `localhost` : elle n'est pas accessible depuis le réseau. La télémétrie de Streamlit est désactivée (voir `.streamlit/config.toml`).
+
+⚠️ Les factures doivent être conservées **10 ans**. Fais des sauvegardes (page « Sauvegarde ») et copie-les hors de ton PC.
+
+## Limites connues
+
+- Pensé pour une micro-entreprise **en franchise de TVA**, qui vend des **prestations de services** en euros.
+- Les taux URSSAF et les seuils sont ceux de 2026. Ils sont modifiables dans « Mon compte » ; vérifie-les chaque année.
+- Le XML est validé contre le schéma (XSD), mais pas contre les règles métier (schematron). Sans n° de TVA intracommunautaire, la règle EN 16931 `BR-E-02` peut être signalée par une plateforme : demande ce numéro (c'est gratuit) et ajoute-le dans « Mon compte ».
+- Paperasse **n'est pas une plateforme agréée**. Pour recevoir (dès 2026) puis émettre (dès 2027) des factures électroniques, il faut s'inscrire sur une plateforme agréée. Les PDF Factur-X générés peuvent y être déposés.
+
+Ceci n'est pas un conseil juridique ou comptable. En cas de doute, vérifie sur urssaf.fr, impots.gouv.fr ou auprès d'un professionnel.
+
+## Développement
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Structure :
+
+```
+app.py                  # entry point (Streamlit navigation)
+paperasse/
+  db.py                 # SQLite schema + lock triggers
+  account.py            # "Mon compte"
+  clients.py
+  documents.py          # invoices / credit notes lifecycle, numbering, issuing
+  render.py             # PDF + Factur-X XML
+  ledger.py             # cash-in register, URSSAF periods, alerts
+  rules.py              # rates, thresholds, legal texts (update yearly)
+  checklist.py, backup.py, validators.py, money.py
+  ui/                   # one module per page
+tests/
+```
+
+## Licence
+
+MIT

@@ -1,0 +1,7 @@
+# Private data: only reachable from this computer, no telemetry.
+[server]
+address = "localhost"
+
+[browser]
+gatherUsageStats = false
+serverAddress = "localhost"
