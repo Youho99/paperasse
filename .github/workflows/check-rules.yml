@@ -1,0 +1,41 @@
+# Monthly check that paperasse/rules.py matches the URSSAF's official open-source rules.
+# Opens an issue (once) when a rate or ceiling changes. Free on public repositories.
+name: Check official rules
+
+on:
+  schedule:
+    - cron: "0 6 2 * *"  # 2nd of every month, 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compare rules.py with the official figures
+        id: check
+        run: |
+          set +e
+          python scripts/check_rules.py > report.md
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+          cat report.md
+      - name: Open an issue when rules.py must be updated
+        if: steps.check.outputs.status == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(gh issue list --state open --label rules-update --json number --jq '.[].number')" ]; then
+            gh label create rules-update --color FBCA04 --description "Official figures changed" 2>/dev/null || true
+            gh issue create --title "Taux ou plafonds officiels modifiés : mettre à jour rules.py" \
+              --label rules-update --body-file report.md
+          fi
+      - name: Fail on errors
+        if: steps.check.outputs.status == '2'
+        run: exit 1

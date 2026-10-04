@@ -3,7 +3,7 @@ from datetime import date
 
 import streamlit as st
 
-from paperasse import account, figures, rules
+from paperasse import account, figures, official, rules
 from paperasse.money import fmt_eur
 
 LEGAL_RATE_URL = "https://www.service-public.fr/particuliers/vosdroits/F783"
@@ -84,6 +84,7 @@ def _urssaf_card(today: date) -> None:
                 "3. Si un taux a changé, corrige-le dans **Mon compte → URSSAF → Modifier**.\n"
                 "4. Reviens ici et clique sur « Taux vérifiés »."
             )
+        _official_check(acc, today)
         if st.button(f"Taux vérifiés pour {today.year}", icon=":material/task_alt:", key="verify_urssaf",
                      disabled=verified >= today.year):
             figures.mark_verified("urssaf", today.year)
@@ -125,3 +126,41 @@ def _thresholds_card(today: date) -> None:
                      disabled=verified >= today.year):
             figures.mark_verified("thresholds", today.year)
             st.rerun()
+
+
+def _official_check(acc: account.Account, today: date) -> None:
+    """Compare with the URSSAF's open-source rules (one download, only on click)."""
+    if st.button("Comparer avec les règles officielles de l'URSSAF", icon=":material/cloud_sync:",
+                 help="Télécharge les règles open source du simulateur mon-entreprise.urssaf.fr."):
+        try:
+            version, data = official.download()
+            st.session_state["official"] = (official.figures_on(data, today, version),
+                                            official.figures_on(data, date(today.year + 1, 1, 1), version))
+        except (OSError, ValueError) as err:
+            st.error(f"Comparaison impossible ({err}). Utilise la marche à suivre manuelle.")
+    if "official" not in st.session_state:
+        return
+    now, next_year = st.session_state["official"]
+    cat = acc.category
+    rows = [
+        ("Cotisations sociales", f"{acc.social_rate:.1f} %", f"{now.social_rate[cat]:.1f} %",
+         f"{next_year.social_rate[cat]:.1f} %"),
+        ("Plafond micro", fmt_eur(figures.category(cat).micro_ceiling), fmt_eur(now.micro_ceiling[cat]),
+         fmt_eur(next_year.micro_ceiling[cat])),
+    ]
+    st.dataframe([{"Chiffre": r[0], "Dans Paperasse": r[1], "URSSAF aujourd'hui": r[2],
+                   f"URSSAF au 01/01/{today.year + 1}": r[3]} for r in rows], hide_index=True, width="stretch")
+    st.caption(f"Source : règles modele-social v{now.version}. La CFP, le versement libératoire et les seuils de "
+               "TVA n'y figurent pas sous une forme lisible : vérifie-les avec la marche à suivre.")
+    same = (abs(acc.social_rate - now.social_rate[cat]) < 0.05
+            and figures.category(cat).micro_ceiling == now.micro_ceiling[cat])
+    if same:
+        st.success("Tes chiffres correspondent aux règles officielles.", icon=":material/check_circle:")
+    elif st.button("Appliquer les valeurs officielles d'aujourd'hui", type="primary", icon=":material/done_all:"):
+        acc.social_rate = now.social_rate[cat]
+        account.save(acc)
+        c = figures.category(cat)
+        figures.set_thresholds(cat, {"vat_threshold": c.vat_threshold, "vat_threshold_high": c.vat_threshold_high,
+                                     "micro_ceiling": now.micro_ceiling[cat]})
+        st.session_state.pop("official", None)
+        st.rerun()

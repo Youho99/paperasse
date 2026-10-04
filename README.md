@@ -98,6 +98,16 @@ Ceci n'est pas un conseil juridique ou comptable. En cas de doute, vérifie sur 
 
 ## Développement
 
+Vérifier que les taux et plafonds de `paperasse/rules.py` correspondent aux règles officielles de l'URSSAF
+(paquet open source `modele-social`, utilisé par mon-entreprise.urssaf.fr) :
+
+```bash
+python scripts/check_rules.py
+```
+
+Sur GitHub, ce contrôle tourne tout seul chaque mois (`.github/workflows/check-rules.yml`) et ouvre un ticket
+si un chiffre officiel change.
+
 ```bash
 pip install -r requirements-dev.txt
 pytest

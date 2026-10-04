@@ -90,3 +90,16 @@ def test_issued_quote_view(my_account, client_id):
     at.session_state["quote_id"] = qid
     at.run()
     assert not at.exception and any(b.label == "Accepté" for b in at.button)
+
+
+def test_official_comparison_apply(my_account, monkeypatch):
+    from paperasse import account, figures, official
+    fake = official.Official("0.0.0", {"bnc": 26.0, "bic_services": 21.2, "bic_sales": 12.3},
+                             {"bnc": 85000, "bic_services": 85000, "bic_sales": 203100})
+    monkeypatch.setattr(official, "download", lambda: ("0.0.0", {}))
+    monkeypatch.setattr(official, "figures_on", lambda data, on, version="": fake)
+    at = AppTest.from_string("from paperasse.ui import figures_page\nfigures_page.render()", default_timeout=30).run()
+    next(b for b in at.button if b.label.startswith("Comparer")).click().run()
+    next(b for b in at.button if b.label.startswith("Appliquer")).click().run()
+    assert not at.exception
+    assert account.load().social_rate == 26.0 and figures.category("bnc").micro_ceiling == 85000
