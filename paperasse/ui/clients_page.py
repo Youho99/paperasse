@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import streamlit as st
 
-from paperasse import clients, recurring, rules
+from paperasse import clients, recurring, rules, sirene
 from paperasse.money import fmt_eur, fmt_qty
 from paperasse.validators import format_siren
 
@@ -30,12 +30,45 @@ def _client_form(client: clients.Client, key: str) -> None:
                 st.error("Le nom est obligatoire.")
                 return
             st.session_state["client_id"] = clients.save(client)
+            for k in ("client_prefill", "sirene_results"):
+                st.session_state.pop(k, None)
             st.rerun()
+
+
+def _company_search() -> None:
+    """Optional lookup in the public company directory to pre-fill the form."""
+    with st.container(horizontal=True, vertical_alignment="bottom"):
+        query = st.text_input("Rechercher l'entreprise (SIREN, SIRET ou nom)", key="sirene_query",
+                              help="Annuaire public gratuit recherche-entreprises.api.gouv.fr (connexion Internet).")
+        if st.button("Rechercher", icon=":material/search:") and query.strip():
+            try:
+                st.session_state["sirene_results"] = sirene.search(query)
+            except (OSError, ValueError) as err:
+                st.error(f"Recherche impossible : {err}")
+    results = st.session_state.get("sirene_results")
+    if results == []:
+        st.info("Aucune entreprise trouvée.")
+    elif results:
+        with st.container(horizontal=True, vertical_alignment="bottom"):
+            index = st.selectbox("Résultats", range(len(results)), format_func=lambda i: results[i].label)
+            if st.button("Utiliser", icon=":material/done:", type="primary"):
+                st.session_state["client_prefill"] = results[index]
+                st.session_state.pop("sirene_results", None)
+                st.rerun(scope="fragment")
 
 
 @st.dialog("Nouveau client", width="large")
 def _new_client_dialog():
-    _client_form(clients.Client(name=""), "new_client")
+    _company_search()
+    client = clients.Client(name="")
+    found = st.session_state.get("client_prefill")
+    if found:
+        client.name, client.siren = found.name, found.siren
+        client.address_line1, client.address_line2 = found.address_line1, found.address_line2
+        client.postcode, client.city = found.postcode, found.city
+        st.success("Formulaire pré-rempli : vérifie et complète (email, n° TVA…).")
+    st.divider()
+    _client_form(client, "new_client")
 
 
 @st.dialog("Modifier le client", width="large")

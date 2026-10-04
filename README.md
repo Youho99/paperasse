@@ -3,10 +3,11 @@
 Outil **local, gratuit et open source** pour gérer la paperasse d'une micro-entreprise (auto-entrepreneur) en France :
 factures conformes au format **Factur-X**, livre des recettes, déclarations URSSAF, obligations administratives.
 
-Tout tourne sur ton ordinateur. Aucune donnée n'est envoyée nulle part.
+Tout tourne sur ton ordinateur. Aucune donnée n'est envoyée nulle part (seule exception : la recherche d'entreprise par SIREN/nom, uniquement quand tu cliques sur « Rechercher », interroge l'annuaire public gratuit recherche-entreprises.api.gouv.fr).
 
 ## Fonctionnalités
 
+- **Clients** : recherche par SIREN, SIRET ou nom dans l'annuaire public pour pré-remplir la fiche.
 - **Factures et avoirs**
   - Brouillon → émission → paiement.
   - Numérotation chronologique et sans trou (`2026-001`, `2026-002`…).
