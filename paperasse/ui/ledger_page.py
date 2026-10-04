@@ -7,6 +7,7 @@ import streamlit as st
 
 from paperasse import account, ledger
 from paperasse.money import fmt_eur
+from paperasse.ui import charts
 
 
 def _csv(entries) -> bytes:
@@ -52,6 +53,9 @@ def render():
                            mime="text/csv", icon=":material/download:")
     else:
         st.info("Aucun encaissement enregistré pour cette année.")
+
+    st.subheader("CA encaissé par client")
+    charts.turnover_by_client(year)
 
     acc = account.load()
     freq = "mensuelle" if acc.declaration_frequency == "monthly" else "trimestrielle"

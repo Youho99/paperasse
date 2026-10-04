@@ -30,6 +30,7 @@ Tout tourne sur ton ordinateur. Aucune donnée n'est envoyée nulle part (seule 
 - **Envoi par email** sans configuration : brouillon `.eml` avec la facture déjà jointe (Outlook, Thunderbird, Mail…) ou ouverture de ta messagerie avec le texte pré-rempli.
 - **Relances d'impayés** : relance amiable, deuxième relance, mise en demeure, avec calcul des pénalités de retard (3 × taux d'intérêt légal) et de l'indemnité de 40 €.
 - **Suivi des envois** : chaque facture émise reste dans « À faire » tant qu'elle n'est pas marquée comme envoyée.
+- **Graphiques** : CA encaissé par mois, CA cumulé face au seuil de franchise de TVA, CA par client.
 - **Alertes**
   - Seuils de franchise de TVA et plafond micro.
   - CFE.

@@ -5,6 +5,7 @@ import streamlit as st
 
 from paperasse import account, clients, config, documents, ledger, recurring
 from paperasse.money import fmt_eur
+from paperasse.ui import charts
 
 ALERT_RENDERERS = {"error": st.error, "warning": st.warning, "info": st.info, "success": st.success}
 
@@ -109,6 +110,14 @@ def render():
         st.metric("En attente de paiement", fmt_eur(pending), border=True)
         st.metric(f"Cotisations estimées {today.year}", fmt_eur(contributions), border=True,
                   help=f"{acc.total_rate:.1f} % du CA encaissé" + (" (réduit pendant l'ACRE)" if acc.acre_end() else ""))
+
+    left, right = st.columns(2)
+    with left:
+        st.markdown(f"**CA encaissé par mois — {today.year}**")
+        charts.monthly_turnover(today.year)
+    with right:
+        st.markdown(f"**CA cumulé {today.year} et seuil de franchise de TVA**")
+        charts.cumulative_vs_threshold(today.year, acc.category)
 
     st.subheader("À faire")
     if not _todos(today):
