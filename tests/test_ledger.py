@@ -41,3 +41,15 @@ def test_declared_without_details_and_no_presumption(my_account):
     ledger.mark_declared("2026-05")  # no date, no amount
     may = next(p for p in ledger.declaration_periods(2026) if p.key == "2026-05")
     assert may.status(today) == "Déclarée" and may.declared_on is None and may.declared_amount is None
+
+
+def test_tax_summary(make_draft, my_account):
+    from decimal import Decimal
+    invoice = documents.issue(make_draft(amount="10000"), date(2026, 9, 10))
+    documents.add_payment(invoice.id, date(2026, 9, 20), "10000", "transfer")
+    t = ledger.tax_summary(2026)
+    assert (t.box, t.turnover, t.taxable) == ("5HQ", Decimal("10000.00"), Decimal("6600.00"))
+    my_account.versement_liberatoire = True
+    from paperasse import account
+    account.save(my_account)
+    assert ledger.tax_summary(2026).box == "5TE"

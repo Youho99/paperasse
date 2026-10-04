@@ -54,6 +54,8 @@ def render():
     else:
         st.info("Aucun encaissement enregistré pour cette année.")
 
+    _tax_section(year)
+
     st.subheader("CA encaissé par client")
     charts.turnover_by_client(year)
 
@@ -96,3 +98,21 @@ def render():
                     ledger.unmark_declared(period.key)
             st.toast("Déclarations enregistrées", icon=":material/check:")
             st.rerun()
+
+
+def _tax_section(year: int) -> None:
+    t = ledger.tax_summary(year)
+    st.subheader(f"Déclaration de revenus {year} (2042-C-PRO)")
+    st.caption(f"À remplir au printemps {year + 1}, avec ta déclaration de revenus sur impots.gouv.fr.")
+    with st.container(horizontal=True):
+        st.metric("Case à remplir", t.box, border=True)
+        st.metric("Montant à reporter", fmt_eur(t.turnover), border=True,
+                  help="Le CA encaissé brut : c'est l'administration qui applique l'abattement.")
+        if not t.versement_liberatoire:
+            st.metric("Revenu imposable estimé", fmt_eur(t.taxable), border=True,
+                      help=f"Après abattement forfaitaire de {t.abatement_pct:g} % (minimum 305 €).")
+    if t.versement_liberatoire:
+        st.caption("Avec le versement libératoire, l'impôt est déjà payé avec tes cotisations : la déclaration "
+                   "sert au calcul du revenu fiscal de référence.")
+    st.caption("Cases et abattements 2026 à vérifier sur impots.gouv.fr. Le montant ne tient compte que des "
+               "encaissements saisis dans Paperasse.")

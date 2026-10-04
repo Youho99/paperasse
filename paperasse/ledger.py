@@ -145,6 +145,27 @@ def unmark_declared(period_key: str) -> None:
 
 
 @dataclass
+class TaxSummary:
+    year: int
+    turnover: Decimal
+    box: str
+    abatement_pct: float
+    taxable: Decimal  # estimated taxable income after the flat-rate allowance (if no versement libératoire)
+    versement_liberatoire: bool
+
+
+def tax_summary(year: int, acc: account_mod.Account | None = None) -> TaxSummary:
+    """What to report on the 2042-C-PRO (filed in spring of year + 1)."""
+    acc = acc or account_mod.load()
+    cat = rules.CATEGORIES[acc.category]
+    ca = sum((e.amount for e in entries(year)), Decimal("0"))
+    allowance = max(round_cents(ca * Decimal(cat.abatement) / 100), Decimal(rules.MIN_ABATEMENT))
+    taxable = max(ca - allowance, Decimal("0"))
+    box = cat.tax_box_vl if acc.versement_liberatoire else cat.tax_box
+    return TaxSummary(year, ca, box, cat.abatement, taxable, acc.versement_liberatoire)
+
+
+@dataclass
 class Alert:
     level: str  # "error", "warning", "info", "success"
     message: str

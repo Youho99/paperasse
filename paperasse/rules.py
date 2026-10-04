@@ -46,20 +46,25 @@ class Category:
     micro_ceiling: int  # max annual turnover to stay micro
     vat_threshold: int  # VAT franchise base threshold
     vat_threshold_high: int  # VAT franchise increased threshold (immediate loss above)
+    tax_box: str  # 2042-C-PRO box for the yearly turnover (regime micro, without versement libératoire)
+    tax_box_vl: str  # same, with versement libératoire
+    abatement: float  # flat-rate allowance applied by the tax office (%)
 
 
 CATEGORIES = {
     "bnc": Category(
-        "bnc", "BNC - prestations de services libérales", 25.6, 0.2, 2.2, 83_600, 37_500, 41_250
+        "bnc", "BNC - prestations de services libérales", 25.6, 0.2, 2.2, 83_600, 37_500, 41_250, "5HQ", "5TE", 34
     ),
     "bic_services": Category(
         "bic_services", "BIC - prestations de services commerciales/artisanales", 21.2, 0.1, 1.7,
-        83_600, 37_500, 41_250,
+        83_600, 37_500, 41_250, "5KP", "5TB", 50,
     ),
     "bic_sales": Category(
-        "bic_sales", "BIC - vente de marchandises", 12.3, 0.1, 1.0, 203_100, 85_000, 93_500
+        "bic_sales", "BIC - vente de marchandises", 12.3, 0.1, 1.0, 203_100, 85_000, 93_500, "5KO", "5TA", 71
     ),
 }
+
+MIN_ABATEMENT = 305  # € minimum flat-rate allowance
 
 PAYMENT_METHODS = {
     "transfer": "Virement",
