@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import streamlit as st
 
-from paperasse import account, clients, config, documents, mail, rules
+from paperasse import account, clients, config, documents, mail, reminders, rules
 from paperasse.money import fmt_eur, period_label
 from paperasse.ui.widgets import email_panel
 
@@ -186,6 +186,9 @@ def _render_issued(doc: documents.Document):
                 documents.mark_sent(doc.id, sent_on)
                 st.rerun()
 
+    if doc.kind == "invoice" and doc.state() == "En retard":
+        _render_reminders(doc)
+
     st.subheader("Encaissements" if doc.kind == "invoice" else "Remboursements")
     if doc.payments:
         st.dataframe(
@@ -224,3 +227,29 @@ def _render_issued(doc: documents.Document):
         if st.button("Créer un avoir", icon=":material/undo:"):
             st.session_state["doc_id"] = documents.new_credit_note(doc.id)
             st.rerun()
+
+
+def _render_reminders(doc: documents.Document) -> None:
+    st.subheader("Relance")
+    p = reminders.penalties(doc)
+    with st.container(horizontal=True):
+        st.metric("Retard", f"{p.days_late} jours", border=True)
+        st.metric("Reste dû", fmt_eur(doc.balance), border=True)
+        st.metric("Pénalités de retard", fmt_eur(p.interest), border=True, help=f"{p.rate:.2f} % par an")
+        if p.recovery_fee:
+            st.metric("Indemnité forfaitaire", fmt_eur(p.recovery_fee), border=True)
+    if not p.rate_known:
+        st.caption("Taux d'intérêt légal de ce semestre absent de rules.py : dernier taux connu utilisé, à vérifier.")
+    done = reminders.history(doc.id)
+    if done:
+        st.caption("Déjà envoyé : " + " · ".join(f"{reminders.LEVELS[l]} le {d:%d/%m/%Y}" for l, d in done))
+    levels = list(reminders.LEVELS)
+    level = st.segmented_control("Type de relance", levels, default=reminders.suggested_level(doc),
+                                 format_func=reminders.LEVELS.get, key=f"rem_level_{doc.id}") or 1
+    if level == 3:
+        st.info("Une mise en demeure s'envoie idéalement par lettre recommandée avec accusé de réception "
+                "(le texte ci-dessous peut servir de courrier).", icon=":material/gavel:")
+    email_panel(doc, reminders.draft(doc, level), f"rem_{doc.id}_{level}")
+    if st.button("Marquer cette relance comme envoyée", icon=":material/mark_email_read:", key=f"rem_sent_{doc.id}"):
+        reminders.record(doc.id, level, date.today())
+        st.rerun()

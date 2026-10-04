@@ -191,9 +191,6 @@ def alerts(today: date | None = None) -> list[Alert]:
                                             f"après {rules.INACTIVITY_MONTHS} mois sans CA."))
 
     for doc in documents.list_documents():
-        if doc.kind == "invoice" and doc.state(today) == "En retard":
-            out.append(Alert("warning", f"Facture {doc.number} en retard ({fmt_eur(doc.balance)} restant, "
-                                        f"échéance {doc.due_date:%d/%m/%Y})."))
         if not doc.is_draft and not documents.verify_pdf(doc):
             out.append(Alert("error", f"Le PDF archivé de {doc.number} est manquant ou a été modifié !"))
 

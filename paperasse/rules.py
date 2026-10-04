@@ -16,6 +16,15 @@ RECOVERY_FEE_TEXT = (
 )
 NO_DISCOUNT_TEXT = "Pas d'escompte pour paiement anticipé."
 
+# Taux de l'intérêt légal, "autres cas" (creditor is a professional), per (year, semester).
+# Published each semester by ministerial order. Late-payment penalties between professionals are
+# at least 3 times this rate (that is what the invoices state).
+LEGAL_INTEREST_RATES = {
+    (2026, 2): 2.75,
+}
+LATE_PENALTY_MULTIPLIER = 3
+RECOVERY_FEE = 40  # € per unpaid invoice, business clients only
+
 CFE_EXEMPTION_LIMIT = 5_000  # no CFE when annual turnover <= this amount
 DEDICATED_ACCOUNT_LIMIT = 10_000  # dedicated bank account required above this, 2 years in a row
 INACTIVITY_MONTHS = 24  # automatic deregistration after this many months without turnover

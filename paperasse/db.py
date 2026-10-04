@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import config
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE settings (
@@ -190,6 +190,10 @@ MIGRATIONS = {
         channel     TEXT NOT NULL DEFAULT '',
         created_at  TEXT NOT NULL
     );
+    """,
+    4: """
+    -- Sendings now also record payment reminders: 'sent', 'reminder1', 'reminder2', 'reminder3'.
+    ALTER TABLE document_sendings ADD COLUMN kind TEXT NOT NULL DEFAULT 'sent';
     """,
 }
 

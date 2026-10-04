@@ -65,6 +65,13 @@ def _todos(today: date) -> int:
                             f"{doc.label} de **{fmt_eur(doc.total)}**, pas encore émise."):
                 if st.button("Ouvrir", icon=":material/open_in_new:", key=f"draft_{doc.id}"):
                     _open(doc.id)
+        elif doc.kind == "invoice" and doc.state(today) == "En retard":
+            count += 1
+            days = (today - doc.due_date).days
+            with _todo_card(":material/notification_important:", f"Facture {doc.number} en retard — {client}",
+                            f"**{fmt_eur(doc.balance)}** restant dû, échéance dépassée de **{days} jours**."):
+                if st.button("Relancer", icon=":material/forward_to_inbox:", type="primary", key=f"late_{doc.id}"):
+                    _open(doc.id)
         elif doc.sent_on is None and doc.kind == "invoice" and doc.credit_total < doc.total:
             count += 1
             with _todo_card(":material/send:", f"Facture {doc.number} à envoyer — {client}",

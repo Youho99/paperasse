@@ -149,7 +149,7 @@ def _from_row(conn, row) -> Document:
     )
     doc.lines = _load_lines(conn, doc.id)
     doc.payments = _load_payments(conn, doc.id)
-    sent = conn.execute("SELECT MAX(sent_on) FROM document_sendings WHERE document_id = ?", (doc.id,)).fetchone()[0]
+    sent = conn.execute("SELECT MAX(sent_on) FROM document_sendings WHERE document_id = ? AND kind = 'sent'", (doc.id,)).fetchone()[0]
     doc.sent_on = parse_date(sent)
     if doc.credited_id:
         ref = conn.execute("SELECT number, issue_date FROM documents WHERE id = ?", (doc.credited_id,)).fetchone()
@@ -374,7 +374,7 @@ def mark_sent(doc_id: int, sent_on: date, channel: str = "") -> None:
 
 def unmark_sent(doc_id: int) -> None:
     with db.transaction() as conn:
-        conn.execute("DELETE FROM document_sendings WHERE document_id = ?", (doc_id,))
+        conn.execute("DELETE FROM document_sendings WHERE document_id = ? AND kind = 'sent'", (doc_id,))
         db.log(conn, "document.unsent", {"id": doc_id})
 
 

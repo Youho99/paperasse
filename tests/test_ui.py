@@ -56,3 +56,14 @@ def test_issued_invoice_view(make_draft):
     at.run()
     assert not at.exception
     assert any("Préparer l'email" in e.label for e in at.expander)
+
+
+def test_overdue_invoice_shows_reminders(make_draft):
+    invoice = documents.issue(make_draft(), date(2026, 7, 1))
+    at = AppTest.from_string("from paperasse.ui import documents_page\ndocuments_page.render()", default_timeout=30)
+    at.session_state["doc_id"] = invoice.id
+    at.run()
+    assert not at.exception
+    assert any(s.value == "Relance" for s in at.subheader)
+    dash = AppTest.from_string("from paperasse.ui import dashboard\ndashboard.render()", default_timeout=30).run()
+    assert not dash.exception and any(b.label == "Relancer" for b in dash.button)
