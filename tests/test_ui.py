@@ -6,7 +6,7 @@ from streamlit.testing.v1 import AppTest
 
 from paperasse import documents
 
-PAGES = ["dashboard", "documents_page", "quotes_page", "clients_page", "ledger_page", "checklist_page", "backup_page", "account_page"]
+PAGES = ["dashboard", "documents_page", "quotes_page", "clients_page", "ledger_page", "bank_page", "checklist_page", "backup_page", "account_page"]
 
 
 def _run(page: str) -> AppTest:

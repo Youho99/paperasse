@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import config
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 SCHEMA = """
 CREATE TABLE settings (
@@ -297,6 +297,18 @@ MIGRATIONS = {
     BEGIN
         SELECT RAISE(ABORT, 'Issued quotes are locked');
     END;
+    """,
+    7: """
+    -- Bank statement lines already handled (matched to an invoice or ignored), so they are not proposed again.
+    CREATE TABLE bank_transactions (
+        fingerprint TEXT PRIMARY KEY,                -- hash of date + amount + label
+        date        TEXT NOT NULL,
+        amount      TEXT NOT NULL,
+        label       TEXT NOT NULL,
+        status      TEXT NOT NULL CHECK (status IN ('matched', 'ignored')),
+        document_id INTEGER REFERENCES documents(id) ON DELETE SET NULL,
+        imported_at TEXT NOT NULL
+    );
     """,
 }
 

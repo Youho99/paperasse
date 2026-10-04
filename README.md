@@ -22,6 +22,7 @@ Tout tourne sur ton ordinateur. Aucune donnée n'est envoyée nulle part (seule 
 - **Devis** : numérotation propre (D2026-001), PDF avec zone « Bon pour accord », suivi accepté/refusé/expiré, transformation en facture en un clic.
 - **QR code de paiement** (norme SEPA EPC) sur chaque facture : le client scanne avec son appli bancaire, montant et référence pré-remplis.
 - **Archivage** : chaque PDF émis est archivé en lecture seule avec son empreinte SHA-256. L'app vérifie qu'il n'a pas été modifié.
+- **Import du relevé bancaire (CSV)** : les virements reçus sont rapprochés des factures (montant, numéro, nom du client) ; tu valides et les encaissements sont créés.
 - **Livre des recettes** : rempli automatiquement à chaque encaissement, exportable en CSV.
 - **URSSAF**
   - Montant à déclarer par mois ou par trimestre, avec la date limite.
