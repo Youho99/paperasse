@@ -103,3 +103,17 @@ def test_official_comparison_apply(my_account, monkeypatch):
     next(b for b in at.button if b.label.startswith("Appliquer")).click().run()
     assert not at.exception
     assert account.load().social_rate == 26.0 and figures.category("bnc").micro_ceiling == 85000
+
+
+def test_invoice_next_steps(make_draft):
+    from paperasse.ui.documents_page import _next_step
+
+    draft = documents.get(make_draft())
+    assert _next_step(draft)[0] == "Émettre"
+    invoice = documents.issue(draft.id, date(2026, 10, 3))
+    assert _next_step(invoice)[0] == "Envoyer"
+    documents.mark_sent(invoice.id, date(2026, 10, 3))
+    assert _next_step(documents.get(invoice.id))[0] in ("Attendre le paiement", "Relancer")
+    documents.add_payment(invoice.id, date(2026, 10, 4), str(invoice.total), "transfer")
+    assert _next_step(documents.get(invoice.id)) == ("", "")
+

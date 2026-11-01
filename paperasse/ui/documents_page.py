@@ -9,10 +9,52 @@ from paperasse.ui.widgets import email_panel, lines_editor, rows_to_lines
 
 
 
-def _doc_title(doc: documents.Document) -> str:
-    client = doc.buyer["name"] if doc.buyer else clients.get(doc.client_id).name
-    ref = doc.number or f"brouillon #{doc.id}"
-    return f"{doc.label} {ref} — {client} — {fmt_eur(doc.total)} ({doc.state()})"
+def _client_name(doc: documents.Document) -> str:
+    return doc.buyer["name"] if doc.buyer else clients.get(doc.client_id).name
+
+
+def _next_step(doc: documents.Document) -> tuple[str, str]:
+    """(short label for the table, sentence for the document view); empty label when nothing is left to do."""
+    if doc.is_draft:
+        what = "l'avoir" if doc.kind == "credit_note" else "la facture"
+        return "Émettre", (f"relis puis émets {what} (en bas de la page). Tu pourras ensuite télécharger "
+                           "le PDF et préparer l'email au client.")
+    if doc.kind == "credit_note":
+        if doc.balance > 0:
+            return "Rembourser", (f"rembourse {fmt_eur(doc.balance)} au client, puis enregistre le remboursement "
+                                  "en bas de la page.")
+        return "", ""
+    state = doc.state()
+    if state in ("Payée", "Annulée (avoir)"):
+        return "", ""
+    if doc.sent_on is None:
+        return "Envoyer", ("envoie-la au client : télécharge le PDF et prépare l'email ci-dessous, "
+                           "puis marque-la comme envoyée.")
+    if state == "En retard":
+        return "Relancer", (f"le paiement est en retard : envoie une relance (ci-dessous) pour les "
+                            f"{fmt_eur(doc.balance)} restants.")
+    return "Attendre le paiement", (f"quand {_client_name(doc)} t'aura versé {fmt_eur(doc.balance)} "
+                                    f"(échéance le {doc.due_date:%d/%m/%Y}), enregistre le paiement en bas de la page.")
+
+
+def _progress(doc: documents.Document) -> None:
+    """Steps of the document's life, done ones in green, then what to do next."""
+    if doc.kind == "credit_note":
+        steps = [("Brouillon", True), ("Émis", not doc.is_draft), ("Remboursé", doc.state() == "Remboursé")]
+    else:
+        steps = [("Brouillon", True), ("Émise", not doc.is_draft), ("Envoyée", doc.sent_on is not None),
+                 ("Payée", not doc.is_draft and doc.balance <= 0)]
+    with st.container(horizontal=True, gap="small"):
+        for i, (label, done) in enumerate(steps):
+            if i:
+                st.markdown(":gray[—]", width="content")
+            st.markdown(f":green[:material/check_circle: **{label}**]" if done
+                        else f":gray[:material/radio_button_unchecked: {label}]", width="content")
+    _, sentence = _next_step(doc)
+    if sentence:
+        st.info(f"**Prochaine étape** : {sentence}", icon=":material/arrow_forward:")
+    else:
+        st.success(f"Rien à faire : {doc.state().lower()}.", icon=":material/check_circle:")
 
 
 def _previous_month() -> tuple[date, date]:
@@ -28,42 +70,46 @@ def render():
         return
 
     docs = documents.list_documents()
-    if docs:
-        st.dataframe(
-            [{
-                "N°": d.number or "—",
-                "Type": d.label,
-                "Client": d.buyer["name"] if d.buyer else clients.get(d.client_id).name,
-                "Date": d.issue_date.strftime("%d/%m/%Y") if d.issue_date else "",
-                "Total": fmt_eur(d.total),
-                "Reste dû": fmt_eur(d.balance) if not d.is_draft and d.kind == "invoice" else "",
-                "État": d.state(),
-                "Envoyée": d.sent_on.strftime("%d/%m/%Y") if d.sent_on else ("—" if d.is_draft else "non"),
-            } for d in docs],
-            hide_index=True, width="stretch",
-        )
-
-    c1, c2 = st.columns([4, 1], vertical_alignment="bottom")
-    if c2.button("Nouvelle facture", icon=":material/add:", type="primary", width="stretch"):
-        start, end = _previous_month()
-        st.session_state["doc_id"] = documents.save_draft(documents.Document(
-            kind="invoice", client_id=all_clients[0].id, service_start=start, service_end=end,
-            payment_days=account.load().payment_days,
-            lines=[documents.Line("", Decimal("1"), "unit", Decimal("0"))],
-        ))
-        st.rerun()
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.caption("Clique sur une ligne pour ouvrir la facture." if docs else "")
+        st.space("stretch")
+        if st.button("Nouvelle facture", icon=":material/add:", type="primary"):
+            start, end = _previous_month()
+            st.session_state["doc_id"] = documents.save_draft(documents.Document(
+                kind="invoice", client_id=all_clients[0].id, service_start=start, service_end=end,
+                payment_days=account.load().payment_days,
+                lines=[documents.Line("", Decimal("1"), "unit", Decimal("0"))],
+            ))
+            st.rerun()
     if not docs:
-        c1.info("Pas encore de facture. Clique sur « Nouvelle facture » pour créer la première.",
+        st.info("Pas encore de facture. Clique sur « Nouvelle facture » pour créer la première.",
                 icon=":material/receipt_long:")
         return
 
+    event = st.dataframe(
+        [{
+            "N°": d.number or "—",
+            "Type": d.label,
+            "Client": _client_name(d),
+            "Date": d.issue_date.strftime("%d/%m/%Y") if d.issue_date else "",
+            "Total": fmt_eur(d.total),
+            "Reste dû": fmt_eur(d.balance) if not d.is_draft and d.kind == "invoice" else "",
+            "État": d.state(),
+            "À faire": _next_step(d)[0],
+        } for d in docs],
+        hide_index=True, width="stretch", key="docs_table", on_select="rerun", selection_mode="single-row",
+    )
+    # A click opens that row; otherwise keep the document opened elsewhere (new draft, dashboard, quote...).
     ids = [d.id for d in docs]
-    by_id = {d.id: d for d in docs}
+    clicked = ids[event.selection.rows[0]] if event.selection.rows else None
     current = st.session_state.get("doc_id")
-    doc_id = c1.selectbox("Document", ids, ids.index(current) if current in ids else 0,
-                          format_func=lambda i: _doc_title(by_id[i]))
-    st.session_state["doc_id"] = doc_id
-    doc = documents.get(doc_id)
+    if clicked is not None and clicked != st.session_state.get("docs_table_clicked"):
+        current = clicked
+    st.session_state["docs_table_clicked"] = clicked
+    if current not in ids:
+        return
+    st.session_state["doc_id"] = current
+    doc = documents.get(current)
 
     st.divider()
     if doc.is_draft:
@@ -73,9 +119,10 @@ def render():
 
 
 def _render_draft(doc: documents.Document, all_clients):
-    st.subheader(f"{doc.label} — brouillon #{doc.id}")
+    st.subheader(f"{doc.label} — brouillon #{doc.id} — {_client_name(doc)}")
     if doc.kind == "credit_note":
         st.caption(f"Avoir sur la facture n° {doc.credited_number}")
+    _progress(doc)
     client_ids = [c.id for c in all_clients]
     names = {c.id: c.name for c in all_clients}
 
@@ -143,7 +190,8 @@ def _render_draft(doc: documents.Document, all_clients):
 
 
 def _render_issued(doc: documents.Document):
-    st.subheader(f"{doc.label} n° {doc.number} — {doc.state()}")
+    st.subheader(f"{doc.label} n° {doc.number} — {_client_name(doc)}")
+    _progress(doc)
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Total", fmt_eur(doc.total))
     if doc.kind == "invoice":
