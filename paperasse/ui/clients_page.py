@@ -121,7 +121,7 @@ def _client_card(client: clients.Client) -> None:
                 try:
                     clients.delete(client.id)
                     st.session_state.pop("client_id", None)
-                    st.toast("Client supprimé", icon=":material/check:")
+                    st.toast("Client supprimé", icon=":material/delete:")
                     st.rerun()
                 except ValueError as err:
                     st.error(str(err))
@@ -167,7 +167,7 @@ def _client_card(client: clients.Client) -> None:
                     _rule_dialog(client.id, rule.id)
                 if st.button("Supprimer", icon=":material/delete:", key=f"del_rule_{rule.id}", type="tertiary"):
                     recurring.delete_rule(rule.id)
-                    st.toast("Facture récurrente supprimée", icon=":material/check:")
+                    st.toast("Facture récurrente supprimée", icon=":material/delete:")
                     st.rerun()
 
 

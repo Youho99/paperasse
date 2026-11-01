@@ -137,7 +137,7 @@ def _render_draft(doc: documents.Document, all_clients):
             st.error(str(err))
     if c2.button("Supprimer le brouillon", icon=":material/delete:"):
         documents.delete_draft(doc.id)
-        st.toast("Brouillon supprimé", icon=":material/check:")
+        st.toast("Brouillon supprimé", icon=":material/delete:")
         st.session_state.pop("doc_id", None)
         st.rerun()
 
@@ -175,7 +175,7 @@ def _render_issued(doc: documents.Document):
         c1.markdown(f":material/mark_email_read: Envoyée le **{doc.sent_on:%d/%m/%Y}**")
         if c2.button("Annuler", key=f"unsent_{doc.id}", help="Si marquée envoyée par erreur"):
             documents.unmark_sent(doc.id)
-            st.toast("Envoi annulé", icon=":material/check:")
+            st.toast("Envoi annulé", icon=":material/undo:")
             st.rerun()
     else:
         with st.container(horizontal=True, vertical_alignment="bottom"):
@@ -220,7 +220,7 @@ def _render_issued(doc: documents.Document):
                                                           for p in doc.payments if p.id == i))
             if st.button("Supprimer", icon=":material/delete:"):
                 documents.delete_payment(pid)
-                st.toast("Paiement supprimé", icon=":material/check:")
+                st.toast("Paiement supprimé", icon=":material/delete:")
                 st.rerun()
 
     if doc.kind == "invoice" and doc.credit_total < doc.total:

@@ -92,7 +92,7 @@ def _render_draft(q: quotes.Quote, all_clients) -> None:
         st.rerun()
     if c2.button("Supprimer le brouillon", icon=":material/delete:"):
         quotes.delete_draft(q.id)
-        st.toast("Brouillon supprimé", icon=":material/check:")
+        st.toast("Brouillon supprimé", icon=":material/delete:")
         st.session_state.pop("quote_id", None)
         st.rerun()
 
@@ -149,5 +149,5 @@ def _render_issued(q: quotes.Quote) -> None:
                     _open_invoice(quotes.to_invoice(q.id, start, end))
     if not q.invoice_id and st.button("Annuler la réponse", icon=":material/undo:", type="tertiary"):
         quotes.reopen(q.id)
-        st.toast("Réponse annulée", icon=":material/check:")
+        st.toast("Réponse annulée", icon=":material/undo:")
         st.rerun()
