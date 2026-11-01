@@ -1,6 +1,6 @@
 """Company lookup in the free public French directory (recherche-entreprises.api.gouv.fr).
 
-This is the only feature that talks to the Internet, and only when the user clicks "Rechercher".
+Only called when the user clicks a button ("Rechercher", "Vérifier avec mon SIRET").
 """
 import json
 import urllib.parse
@@ -50,17 +50,36 @@ def _address(siege: dict) -> str:
     return nice_case(" ".join(str(p) for p in parts if p))
 
 
-def search(query: str, limit: int = 5, timeout: float = 8.0) -> list[Company]:
-    """Search by SIREN, SIRET or name. Raises OSError/ValueError on network problems."""
+@dataclass
+class Activity:
+    naf: str  # APE code, e.g. "63.11Z"
+    artisan: bool  # registered in the Répertoire des métiers
+
+
+def _results(query: str, limit: int, timeout: float) -> list[dict]:
     query = query.strip()
     if len(digits(query)) in (9, 14) and len(digits(query)) == len(query.replace(" ", "")):
         query = digits(query)[:9]  # SIRET -> SIREN
     url = f"{API_URL}?{urllib.parse.urlencode({'q': query, 'page': 1, 'per_page': limit})}"
     request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "paperasse"})
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        data = json.load(response)
+        return json.load(response).get("results", [])
+
+
+def activity(siren: str, timeout: float = 8.0) -> Activity | None:
+    """Registered activity of a SIREN, or None if unknown. Raises OSError/ValueError on network problems."""
+    for r in _results(siren, 1, timeout):
+        siege = r.get("siege") or {}
+        naf = siege.get("activite_principale") or r.get("activite_principale")
+        if r.get("siren") == digits(siren)[:9] and naf:
+            return Activity(naf, bool(siege.get("activite_principale_registre_metier")))
+    return None
+
+
+def search(query: str, limit: int = 5, timeout: float = 8.0) -> list[Company]:
+    """Search by SIREN, SIRET or name. Raises OSError/ValueError on network problems."""
     out = []
-    for r in data.get("results", []):
+    for r in _results(query, limit, timeout):
         siege = r.get("siege") or {}
         out.append(Company(
             siren=r.get("siren", ""),

@@ -10,7 +10,7 @@ from datetime import date
 from decimal import Decimal
 
 from . import account as account_mod
-from . import db, documents, figures, rules
+from . import checklist, db, documents, figures, rules
 from .money import MONTHS_FR, fmt_eur, parse_date, round_cents
 
 # Entry point of the personal space (redirects to login). Deeper login URLs are per-session and expire.
@@ -183,6 +183,9 @@ def alerts(today: date | None = None) -> list[Alert]:
     problems = acc.problems()
     if problems:
         out.append(Alert("error", "Mon compte incomplet : " + ", ".join(problems)))
+    if not checklist.is_done("urssaf_category"):
+        out.append(Alert("warning", f"Catégorie URSSAF à confirmer (actuellement : {cat.label}, réglage par défaut). "
+                                    "Mon compte → URSSAF → Vérifier avec mon SIRET."))
 
     year_ca = turnover(date(today.year, 1, 1), date(today.year, 12, 31))
     last_year_ca = turnover(date(today.year - 1, 1, 1), date(today.year - 1, 12, 31))

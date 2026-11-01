@@ -67,7 +67,9 @@ Sous Windows, double-clique simplement sur `Paperasse.bat`.
 L'app s'ouvre dans le navigateur, sur `http://localhost:8501`.
 
 Au premier lancement, commence par :
-1. **Mon compte** : renseigne tes infos, ta banque et ta catégorie URSSAF.
+1. **Mon compte** : renseigne tes infos et ta banque, puis clique **Vérifier avec mon SIRET** dans la carte
+   URSSAF : Paperasse déduit ta catégorie (BIC ventes, BIC prestations ou BNC) de ton code APE quand c'est
+   possible. Elle est en BNC par défaut, et le tableau de bord le signale tant qu'elle n'est pas confirmée.
 2. **Clients** : ajoute un client.
 3. **Factures** : crée ta première facture.
 

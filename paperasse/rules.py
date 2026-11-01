@@ -68,6 +68,22 @@ CATEGORIES = {
 
 MIN_ABATEMENT = 305  # € minimum flat-rate allowance
 
+# Likely category from the APE code's division (2 first digits), only where the link is clear-cut. The URSSAF
+# decides: its declaration form says "En lien avec votre activité commerciale / artisanale / libérale". Divisions
+# that can go either way (e.g. 62, IT consulting) are left out on purpose.
+NAF_CATEGORIES = {
+    **dict.fromkeys(("45", "46", "47", "55", "56"), "bic_sales"),  # trade, accommodation, catering
+    # building, transport, data processing and hosting, repairs, personal services
+    **dict.fromkeys(("41", "42", "43", "49", "63", "95", "96"), "bic_services"),
+    # legal and accounting, engineering, design/photo/translation, teaching, health, arts
+    **dict.fromkeys(("69", "71", "74", "85", "86", "90"), "bnc"),
+}
+
+
+def likely_category(naf: str, artisan: bool) -> str | None:
+    """Category suggested by the APE code, or None when it cannot tell."""
+    return NAF_CATEGORIES.get(naf[:2]) or ("bic_services" if artisan else None)
+
 PAYMENT_METHODS = {
     "transfer": "Virement",
     "card": "Carte",

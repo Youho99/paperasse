@@ -29,7 +29,9 @@ ITEMS = [
     Item(
         "urssaf_category",
         "Vérifier sa catégorie BIC / BNC dans l'espace URSSAF",
-        "Elle fixe le taux de cotisations. Reporter ensuite la catégorie dans « Mon compte ».",
+        "Elle fixe le taux de cotisations. « Mon compte → URSSAF → Vérifier avec mon SIRET » la déduit de ton "
+        "code APE ; en cas de doute, le formulaire de déclaration URSSAF l'indique en titre "
+        "(« En lien avec votre activité commerciale / artisanale / libérale »).",
         "https://autoentrepreneur.urssaf.fr",
     ),
     Item(
@@ -61,6 +63,10 @@ def states() -> dict[str, dict]:
     with db.connect() as conn:
         rows = conn.execute("SELECT * FROM checklist").fetchall()
     return {r["key"]: {"done": bool(r["done"]), "done_at": r["done_at"], "note": r["note"]} for r in rows}
+
+
+def is_done(key: str) -> bool:
+    return states().get(key, {}).get("done", False)
 
 
 def set_state(key: str, done: bool, note: str) -> None:

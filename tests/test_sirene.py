@@ -1,7 +1,7 @@
 import io
 import json
 
-from paperasse import sirene
+from paperasse import rules, sirene
 
 SAMPLE = {"results": [{
     "siren": "123456782", "nom_complet": "EXEMPLE CONSEIL SAS",
@@ -28,3 +28,17 @@ def test_search_parses_api_response(monkeypatch):
 def test_nice_case():
     assert sirene.nice_case("AVENUE DE L'EUROPE") == "Avenue de l'Europe"
     assert sirene.nice_case("SAINT-JEAN-DE-LUZ") == "Saint-Jean-De-Luz"
+
+
+def test_activity_and_likely_category(monkeypatch):
+    sample = {"results": [{"siren": "987654324", "activite_principale": "63.11Z",
+                           "siege": {"activite_principale": "63.11Z", "activite_principale_registre_metier": None}}]}
+    monkeypatch.setattr(sirene.urllib.request, "urlopen",
+                        lambda request, timeout: io.BytesIO(json.dumps(sample).encode()))
+    found = sirene.activity("987 654 324 00011")
+    assert found == sirene.Activity("63.11Z", False)
+    assert rules.likely_category(found.naf, found.artisan) == "bic_services"
+    assert rules.likely_category("47.91B", False) == "bic_sales"
+    assert rules.likely_category("74.10Z", False) == "bnc"
+    assert rules.likely_category("62.02A", False) is None  # IT consulting: can go either way
+    assert rules.likely_category("62.02A", True) == "bic_services"  # artisans are BIC services

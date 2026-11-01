@@ -5,7 +5,7 @@ from datetime import date
 
 import streamlit as st
 
-from paperasse import account, rules
+from paperasse import account, checklist, rules, sirene
 from paperasse.validators import format_iban, format_siret
 
 FREQUENCIES = {"monthly": "Mensuelle", "quarterly": "Trimestrielle"}
@@ -110,6 +110,7 @@ def _card(section: str, acc: account.Account) -> None:
                 elif acc.acre_end():
                     st.caption(f"ACRE : cotisations sociales réduites de {acc.acre_reduction():.0%} jusqu'au "
                                f"{acc.acre_end():%d/%m/%Y} (taux total {acc.rate_on(acc.acre_end()):.1f} %).")
+                _category_check(acc)
             return
 
         with st.form(f"form_{section}", border=False):
@@ -133,6 +134,8 @@ def _card(section: str, acc: account.Account) -> None:
                     value = ""
                 setattr(acc, attr, value if value is not None else getattr(acc, attr))
             acc.iban, acc.bic = acc.iban.upper(), acc.bic.upper()
+            if section == "urssaf" and acc.category != account.load().category:
+                _confirm_category(acc.category, "choisie dans Mon compte")
             if reset:
                 cat = rules.CATEGORIES[acc.category]
                 acc.social_rate, acc.cfp_rate, acc.vl_rate = cat.social_rate, cat.cfp_rate, cat.vl_rate
@@ -140,6 +143,67 @@ def _card(section: str, acc: account.Account) -> None:
             st.session_state.pop("account_edit", None)
             st.toast("Enregistré", icon=":material/check:")
             st.rerun()
+
+
+def _confirm_category(key: str, how: str) -> None:
+    checklist.set_state("urssaf_category", True, f"{rules.CATEGORIES[key].label} ({how})")
+
+
+def _apply_category(acc: account.Account, key: str, naf: str) -> None:
+    cat = rules.CATEGORIES[key]
+    acc.category, acc.social_rate, acc.cfp_rate, acc.vl_rate = key, cat.social_rate, cat.cfp_rate, cat.vl_rate
+    account.save(acc)
+    _confirm_category(key, f"d'après le code APE {naf}")
+
+
+def _category_check(acc: account.Account) -> None:
+    """Compare the category with the APE code from the public directory (network only on click)."""
+    if not acc.siren:
+        return
+    confirmed = checklist.is_done("urssaf_category")
+    if st.button("Vérifier avec mon SIRET", icon=":material/fact_check:", key="check_category",
+                 type="tertiary" if confirmed else "secondary"):
+        try:
+            st.session_state["sirene_activity"] = sirene.activity(acc.siren) or "unknown"
+        except (OSError, ValueError):
+            st.error("Annuaire des entreprises injoignable, réessaie plus tard.")
+    found = st.session_state.get("sirene_activity")
+    if not found:
+        return
+    form_tip = ("Pour trancher : sur autoentrepreneur.urssaf.fr, le formulaire de déclaration commence par "
+                "« En lien avec votre activité commerciale / artisanale / libérale ».")
+    if found == "unknown":
+        st.info(f"SIRET introuvable dans l'annuaire des entreprises. {form_tip}")
+        return
+    current = rules.CATEGORIES[acc.category]
+    likely = rules.likely_category(found.naf, found.artisan)
+    origin = f"Code APE **{found.naf}**" + (" (inscrit au répertoire des métiers)" if found.artisan else "")
+    if likely is None:
+        st.info(f"{origin} : ce code ne suffit pas à déduire la catégorie. {form_tip}")
+        if not confirmed and st.button(f"Je confirme : {current.label}", key="keep_category"):
+            _confirm_category(acc.category, "confirmée")
+            st.toast("Catégorie confirmée", icon=":material/check:")
+            st.rerun()
+    elif likely == acc.category:
+        if not confirmed:
+            _confirm_category(acc.category, f"d'après le code APE {found.naf}")
+        st.success(f"{origin} : catégorie **{current.label}** cohérente.", icon=":material/check_circle:")
+    else:
+        suggested = rules.CATEGORIES[likely]
+        st.warning(f"{origin} : ta catégorie est probablement **{suggested.label}**, "
+                   f"mais Paperasse est réglé sur {current.label}. {form_tip}")
+        with st.container(horizontal=True):
+            if st.button(f"Passer en {suggested.label}", type="primary", key="apply_category",
+                         help="Change la catégorie et remet ses taux par défaut."):
+                _apply_category(acc, likely, found.naf)
+                st.session_state.pop("sirene_activity", None)
+                st.toast("Catégorie mise à jour", icon=":material/check:")
+                st.rerun()
+            if st.button(f"Garder {current.label}", key="keep_category"):
+                _confirm_category(acc.category, "confirmée malgré le code APE")
+                st.session_state.pop("sirene_activity", None)
+                st.toast("Catégorie confirmée", icon=":material/check:")
+                st.rerun()
 
 
 def render():
