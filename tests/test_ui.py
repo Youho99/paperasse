@@ -117,3 +117,17 @@ def test_invoice_next_steps(make_draft):
     documents.add_payment(invoice.id, date(2026, 10, 4), str(invoice.total), "transfer")
     assert _next_step(documents.get(invoice.id)) == ("", "")
 
+
+def test_blank_draft_reuses_last_invoice(make_draft):
+    invoice = documents.issue(make_draft(), date(2026, 10, 3))
+    blank = documents.save_draft(documents.Document(
+        kind="invoice", client_id=invoice.client_id, service_start=date(2026, 10, 1),
+        service_end=date(2026, 10, 31), payment_days=30, lines=[documents.Line("")]))
+    at = AppTest.from_string("from paperasse.ui import documents_page\ndocuments_page.render()", default_timeout=30)
+    at.session_state["doc_id"] = blank
+    at.run()
+    at.button(key=f"reuse_{blank}").click().run()
+    assert not at.exception
+    reused = documents.get(blank)
+    assert [(l.description, l.unit_price) for l in reused.lines] == [
+        (l.description, l.unit_price) for l in invoice.lines]

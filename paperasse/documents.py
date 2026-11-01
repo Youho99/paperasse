@@ -271,6 +271,12 @@ def available_deposits(client_id: int, final_id: int | None = None) -> list[Docu
             and d.id not in used and d.credit_total < d.total]
 
 
+def last_invoice(client_id: int) -> Document | None:
+    """Most recent issued standard invoice of this client: a starting point for the next one."""
+    return next((d for d in list_documents() if d.kind == "invoice" and not d.is_draft and not d.is_deposit
+                 and d.client_id == client_id), None)
+
+
 def delete_draft(doc_id: int) -> None:
     with db.transaction() as conn:
         conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,))  # trigger blocks issued docs

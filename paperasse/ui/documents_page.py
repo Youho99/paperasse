@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import streamlit as st
 
-from paperasse import account, clients, config, documents, mail, reminders, rules
+from paperasse import account, clients, config, documents, mail, recurring, reminders, rules
 from paperasse.money import fmt_eur, period_label
 from paperasse.ui.widgets import email_panel, lines_editor, rows_to_lines
 
@@ -118,11 +118,39 @@ def render():
         _render_issued(doc)
 
 
+def _suggest_lines(doc: documents.Document) -> None:
+    """On a blank draft, offer the client's usual content: last invoice, else its recurring invoice."""
+    if any(line.description.strip() or line.unit_price for line in doc.lines):
+        return
+    last = documents.last_invoice(doc.client_id)
+    rules_ = recurring.list_rules(doc.client_id)
+    if last:
+        source, lines, notes = f"la facture {last.number}", last.lines, last.notes
+    elif rules_:
+        rule = rules_[0]
+        source = "la facture récurrente"
+        lines, notes = [documents.Line(rule.description, rule.quantity, rule.unit, rule.unit_price)], ""
+    else:
+        return
+    summary = " + ".join(f"{line.description} ({fmt_eur(line.total)})" for line in lines)
+    with st.container(border=True, horizontal=True, vertical_alignment="center"):
+        st.markdown(f":material/content_copy: Même contenu que {source} de {_client_name(doc)} ? {summary}")
+        if st.button("Reprendre", icon=":material/content_copy:", type="primary", key=f"reuse_{doc.id}"):
+            doc.lines = [documents.Line(l.description, l.quantity, l.unit, l.unit_price) for l in lines]
+            doc.notes = doc.notes or notes
+            documents.save_draft(doc)
+            st.session_state.pop(f"lines_{doc.id}", None)  # drop unsaved edits of the blank lines table
+            st.toast(f"Contenu repris de {source}", icon=":material/check:")
+            st.rerun()
+
+
 def _render_draft(doc: documents.Document, all_clients):
     st.subheader(f"{doc.label} — brouillon #{doc.id} — {_client_name(doc)}")
     if doc.kind == "credit_note":
         st.caption(f"Avoir sur la facture n° {doc.credited_number}")
     _progress(doc)
+    if doc.kind == "invoice":
+        _suggest_lines(doc)
     client_ids = [c.id for c in all_clients]
     names = {c.id: c.name for c in all_clients}
 
