@@ -2,7 +2,7 @@ from datetime import date
 
 import streamlit as st
 
-from paperasse import backup, closure, config
+from paperasse import backup, config
 
 
 def render():
@@ -26,6 +26,8 @@ def render():
 
 
 def _closure_section() -> None:
+    from paperasse import closure  # local import: pulls reportlab, kept off the app's startup path
+
     st.subheader("Clôture annuelle")
     st.caption("Une fois l'année terminée et ses déclarations faites, la clôture archive un rapport PDF "
                "(livre des recettes, factures avec leurs empreintes, déclarations) et fige les encaissements "
