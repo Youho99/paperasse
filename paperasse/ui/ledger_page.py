@@ -64,7 +64,7 @@ def render():
     st.subheader(f"Déclarations URSSAF ({freq})")
     st.caption(f"Montant à déclarer = CA encaissé sur la période. Cotisations estimées à {acc.total_rate:.1f} %"
                f"{' (réduites pendant l’ACRE)' if acc.acre_end() else ''}. "
-               "Déclaration sur autoentrepreneur.urssaf.fr, même si le CA est de 0 €.")
+               f"Déclaration sur [autoentrepreneur.urssaf.fr]({ledger.DECLARATION_URL}), même si le CA est de 0 €.")
     today = date.today()
     periods = [p for p in ledger.declaration_periods(year, acc) if p.start <= today]
     st.caption("Coche les périodes déjà déclarées. La date et le montant sont facultatifs : "

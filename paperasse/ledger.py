@@ -13,6 +13,10 @@ from . import account as account_mod
 from . import db, documents, figures, rules
 from .money import MONTHS_FR, fmt_eur, parse_date, round_cents
 
+# Home page with the "Connexion" button. The login page itself has a per-session URL that expires,
+# so the URSSAF advises against bookmarking it.
+DECLARATION_URL = "https://www.autoentrepreneur.urssaf.fr/"
+
 
 @dataclass
 class Entry:

@@ -34,11 +34,13 @@ def _todo_card(icon: str, title: str, text: str):
 def declaration_card(period: ledger.Period, key_prefix: str) -> None:
     actions = _todo_card(
         ":material/assignment:", f"Déclaration URSSAF — {period.label}",
-        f"À faire avant le **{period.deadline:%d/%m/%Y}** sur autoentrepreneur.urssaf.fr · "
+        f"À faire avant le **{period.deadline:%d/%m/%Y}** sur [autoentrepreneur.urssaf.fr]({ledger.DECLARATION_URL}) · "
         f"CA encaissé : **{fmt_eur(period.turnover)}** · cotisations estimées : {fmt_eur(period.contributions)}"
         + (" · même à 0 €, la déclaration est obligatoire." if period.turnover == 0 else ""),
     )
     with actions:
+        st.link_button("Se connecter à l'URSSAF", ledger.DECLARATION_URL, icon=":material/open_in_new:",
+                       type="primary")
         declared_on = st.date_input("Déclarée le", date.today(), max_value=date.today(), format="DD/MM/YYYY",
                                     key=f"{key_prefix}_date_{period.key}", width=160)
         if st.button("Marquer comme déclarée", icon=":material/task_alt:", key=f"{key_prefix}_btn_{period.key}"):
