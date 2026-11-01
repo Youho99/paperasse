@@ -66,6 +66,7 @@ def _todos(today: date) -> int:
                 _open(recurring.create_draft(item))
             if st.button("Rien à facturer cette fois", key=f"skip_{rule.id}_{item.period}"):
                 recurring.skip(item)
+                st.toast(f"Rien à facturer pour {item.label}", icon=":material/check:")
                 st.rerun()
 
     docs = documents.list_documents()
@@ -95,6 +96,7 @@ def _todos(today: date) -> int:
                                        icon=":material/download:", key=f"pdf_{doc.id}")
                 if st.button("Marquer comme envoyée", icon=":material/mark_email_read:", key=f"sent_{doc.id}"):
                     documents.mark_sent(doc.id, date.today())
+                    st.toast(f"Facture {doc.number} marquée comme envoyée", icon=":material/check:")
                     st.rerun()
 
     for q in quotes.list_quotes():

@@ -137,6 +137,7 @@ def _render_draft(doc: documents.Document, all_clients):
             st.error(str(err))
     if c2.button("Supprimer le brouillon", icon=":material/delete:"):
         documents.delete_draft(doc.id)
+        st.toast("Brouillon supprimé", icon=":material/check:")
         st.session_state.pop("doc_id", None)
         st.rerun()
 
@@ -174,6 +175,7 @@ def _render_issued(doc: documents.Document):
         c1.markdown(f":material/mark_email_read: Envoyée le **{doc.sent_on:%d/%m/%Y}**")
         if c2.button("Annuler", key=f"unsent_{doc.id}", help="Si marquée envoyée par erreur"):
             documents.unmark_sent(doc.id)
+            st.toast("Envoi annulé", icon=":material/check:")
             st.rerun()
     else:
         with st.container(horizontal=True, vertical_alignment="bottom"):
@@ -181,6 +183,7 @@ def _render_issued(doc: documents.Document):
                                     key=f"sent_date_{doc.id}", width=160)
             if st.button("Marquer comme envoyée", icon=":material/mark_email_read:", key=f"sent_{doc.id}"):
                 documents.mark_sent(doc.id, sent_on)
+                st.toast(f"{doc.label} {doc.number} : envoi enregistré", icon=":material/check:")
                 st.rerun()
 
     if doc.kind == "invoice" and doc.state() == "En retard":
@@ -205,6 +208,8 @@ def _render_issued(doc: documents.Document):
             if st.form_submit_button(label, type="primary"):
                 try:
                     documents.add_payment(doc.id, when, Decimal(str(amount)), method, reference)
+                    st.toast("Encaissement enregistré" if doc.kind == "invoice" else "Remboursement enregistré",
+                             icon=":material/check:")
                     st.rerun()
                 except ValueError as err:
                     st.error(str(err))
@@ -215,6 +220,7 @@ def _render_issued(doc: documents.Document):
                                                           for p in doc.payments if p.id == i))
             if st.button("Supprimer", icon=":material/delete:"):
                 documents.delete_payment(pid)
+                st.toast("Paiement supprimé", icon=":material/check:")
                 st.rerun()
 
     if doc.kind == "invoice" and doc.credit_total < doc.total:
@@ -249,4 +255,5 @@ def _render_reminders(doc: documents.Document) -> None:
     email_panel(doc, reminders.draft(doc, level), f"rem_{doc.id}_{level}")
     if st.button("Marquer cette relance comme envoyée", icon=":material/mark_email_read:", key=f"rem_sent_{doc.id}"):
         reminders.record(doc.id, level, date.today())
+        st.toast("Relance enregistrée", icon=":material/check:")
         st.rerun()

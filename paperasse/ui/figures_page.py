@@ -61,6 +61,7 @@ def _legal_rate_card(today: date) -> None:
                     st.error("Indique un taux supérieur à 0.")
                 else:
                     figures.set_legal_rate(int(y), int(s), float(r))
+                    st.toast("Taux enregistré", icon=":material/check:")
                     st.rerun()
 
 
@@ -88,6 +89,7 @@ def _urssaf_card(today: date) -> None:
         if st.button(f"Taux vérifiés pour {today.year}", icon=":material/task_alt:", key="verify_urssaf",
                      disabled=verified >= today.year):
             figures.mark_verified("urssaf", today.year)
+            st.toast("Taux marqués comme vérifiés", icon=":material/check:")
             st.rerun()
 
 
@@ -121,10 +123,12 @@ def _thresholds_card(today: date) -> None:
                       for col, (key, label) in zip(cols, figures.THRESHOLD_FIELDS.items())}
             if st.form_submit_button("Enregistrer les seuils", icon=":material/save:"):
                 figures.set_thresholds(acc.category, values)
+                st.toast("Seuils enregistrés", icon=":material/check:")
                 st.rerun()
         if st.button(f"Seuils vérifiés pour {today.year}", icon=":material/task_alt:", key="verify_thresholds",
                      disabled=verified >= today.year):
             figures.mark_verified("thresholds", today.year)
+            st.toast("Seuils marqués comme vérifiés", icon=":material/check:")
             st.rerun()
 
 
@@ -163,4 +167,5 @@ def _official_check(acc: account.Account, today: date) -> None:
         figures.set_thresholds(cat, {"vat_threshold": c.vat_threshold, "vat_threshold_high": c.vat_threshold_high,
                                      "micro_ceiling": now.micro_ceiling[cat]})
         st.session_state.pop("official", None)
+        st.toast("Chiffres officiels appliqués", icon=":material/check:")
         st.rerun()

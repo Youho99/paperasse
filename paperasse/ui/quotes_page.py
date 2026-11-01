@@ -88,9 +88,11 @@ def _render_draft(q: quotes.Quote, all_clients) -> None:
     c1, c2 = st.columns(2)
     if c1.button("Émettre le devis", type="primary", icon=":material/lock:", disabled=bool(problems)):
         quotes.issue(q.id)
+        st.toast("Devis émis", icon=":material/check:")
         st.rerun()
     if c2.button("Supprimer le brouillon", icon=":material/delete:"):
         quotes.delete_draft(q.id)
+        st.toast("Brouillon supprimé", icon=":material/check:")
         st.session_state.pop("quote_id", None)
         st.rerun()
 
@@ -118,9 +120,11 @@ def _render_issued(q: quotes.Quote) -> None:
                                width=170)
             if st.button("Accepté", icon=":material/thumb_up:", type="primary"):
                 quotes.decide(q.id, True, on)
+                st.toast("Devis accepté", icon=":material/check:")
                 st.rerun()
             if st.button("Refusé", icon=":material/thumb_down:"):
                 quotes.decide(q.id, False, on)
+                st.toast("Devis refusé", icon=":material/check:")
                 st.rerun()
         return
 
@@ -145,4 +149,5 @@ def _render_issued(q: quotes.Quote) -> None:
                     _open_invoice(quotes.to_invoice(q.id, start, end))
     if not q.invoice_id and st.button("Annuler la réponse", icon=":material/undo:", type="tertiary"):
         quotes.reopen(q.id)
+        st.toast("Réponse annulée", icon=":material/check:")
         st.rerun()

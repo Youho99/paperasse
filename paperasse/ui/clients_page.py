@@ -30,6 +30,7 @@ def _client_form(client: clients.Client, key: str) -> None:
                 st.error("Le nom est obligatoire.")
                 return
             st.session_state["client_id"] = clients.save(client)
+            st.toast("Client enregistré", icon=":material/check:")
             for k in ("client_prefill", "sirene_results"):
                 st.session_state.pop(k, None)
             st.rerun()
@@ -100,6 +101,7 @@ def _rule_dialog(client_id: int, rule_id: int | None = None):
                 return
             rule.quantity, rule.unit, rule.unit_price = Decimal(str(qty)), unit, Decimal(str(price))
             recurring.save_rule(rule)
+            st.toast("Facture récurrente enregistrée", icon=":material/check:")
             st.rerun()
 
 
@@ -113,11 +115,13 @@ def _client_card(client: clients.Client) -> None:
             if st.button("Désarchiver" if client.archived else "Archiver", icon=":material/archive:"):
                 client.archived = not client.archived
                 clients.save(client)
+                st.toast("Client désarchivé" if not client.archived else "Client archivé", icon=":material/check:")
                 st.rerun()
             if st.button("Supprimer", icon=":material/delete:", help="Impossible si le client a des factures."):
                 try:
                     clients.delete(client.id)
                     st.session_state.pop("client_id", None)
+                    st.toast("Client supprimé", icon=":material/check:")
                     st.rerun()
                 except ValueError as err:
                     st.error(str(err))
@@ -163,6 +167,7 @@ def _client_card(client: clients.Client) -> None:
                     _rule_dialog(client.id, rule.id)
                 if st.button("Supprimer", icon=":material/delete:", key=f"del_rule_{rule.id}", type="tertiary"):
                     recurring.delete_rule(rule.id)
+                    st.toast("Facture récurrente supprimée", icon=":material/check:")
                     st.rerun()
 
 
