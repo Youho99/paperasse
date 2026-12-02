@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import streamlit as st
 
-from paperasse import config, mail, rules
+from paperasse import config, mail, mailer, rules
 from paperasse.documents import Line
 
 UNIT_LABELS = {k: v[0] for k, v in rules.UNITS.items()}
@@ -35,15 +35,35 @@ def rows_to_lines(rows: list[dict]) -> list[Line]:
     ]
 
 
-def email_panel(doc, draft: mail.Draft, key: str) -> None:
-    """Editable email + the two ways to send it (.eml draft with the PDF attached, or mailto link)."""
+def email_panel(doc, draft: mail.Draft, key: str, on_sent=None) -> None:
+    """Editable email, sent directly with the PDF attached when sending is set up, plus manual fallbacks.
+    `on_sent()` runs after a successful direct send (e.g. mark the invoice as sent)."""
     to = st.text_input("Destinataire", draft.to, key=f"{key}_to",
-                       placeholder="Ajoute l'email du client dans sa fiche pour le pré-remplir")
+                       placeholder="Ajoute l'email du client dans sa fiche pour le pré-remplir",
+                       help="Plusieurs adresses : sépare-les par des virgules.")
     subject = st.text_input("Objet", draft.subject, key=f"{key}_subject")
     body = st.text_area("Message", draft.body, height=220, key=f"{key}_body")
     edited = mail.Draft(to, subject, body)
     pdf = config.data_dir() / doc.pdf_path
     sender = doc.seller.get("email", "")
+    settings = mailer.load()
+    if settings.configured:
+        if st.button(f"Envoyer avec le PDF depuis {sender or settings.username}", type="primary",
+                     icon=":material/send:", key=f"{key}_send", disabled=not mailer.recipients(to)):
+            try:
+                with st.spinner("Envoi en cours…"):
+                    mailer.send(edited, sender, pdf.read_bytes(), pdf.name, settings)
+            except mailer.MailError as err:
+                st.error(str(err), icon=":material/error:")
+            else:
+                if on_sent:
+                    on_sent()
+                st.toast(f"Email envoyé à {', '.join(mailer.recipients(to))}", icon=":material/check:")
+                st.rerun()
+        st.caption("Autres façons d'envoyer :")
+    else:
+        st.caption("Pour envoyer directement depuis Paperasse, PDF joint, configure ta messagerie dans "
+                   "**Mon compte → Envoi des emails**. En attendant :")
     with st.container(horizontal=True):
         st.download_button(
             "Brouillon d'email avec PDF (.eml)", mail.eml(edited, sender, pdf.read_bytes(), pdf.name),

@@ -5,7 +5,7 @@ from datetime import date
 
 import streamlit as st
 
-from paperasse import account, checklist, rules, sirene
+from paperasse import account, checklist, mailer, rules, sirene
 from paperasse.validators import format_iban, format_siret
 
 FREQUENCIES = {"monthly": "Mensuelle", "quarterly": "Trimestrielle"}
@@ -145,6 +145,105 @@ def _card(section: str, acc: account.Account) -> None:
             st.rerun()
 
 
+def _mail_card(acc: account.Account) -> None:
+    """SMTP settings: the app sends invoices itself, from the user's own address, PDF attached."""
+    s = mailer.load()
+    editing = st.session_state.get("account_edit") == "mail"
+    with st.container(border=True):
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.markdown("#### :material/outgoing_mail: Envoi des emails")
+            st.space("stretch")
+            if not editing and st.button("Modifier" if s.configured else "Configurer", icon=":material/edit:",
+                                         key="edit_mail"):
+                st.session_state["account_edit"] = "mail"
+                st.rerun()
+        if not editing:
+            if not s.configured:
+                st.caption("Non configuré : les factures s'envoient à la main (brouillon .eml, lien Gmail…). "
+                           "Configure ta messagerie pour les envoyer en un clic, PDF joint, depuis ton adresse.")
+                return
+            for label, value in [("Messagerie", s.label), ("Identifiant", s.username),
+                                 ("Serveur", f"{s.host}:{s.port} ({'SSL' if s.security == 'ssl' else 'STARTTLS'})"),
+                                 ("Mot de passe", "enregistré dans le coffre Windows" if mailer.get_password(s.username)
+                                  else ":red[manquant]"),
+                                 ("Copie à moi-même", "Oui" if s.bcc_self else "Non")]:
+                c1, c2 = st.columns([2, 3])
+                c1.caption(label)
+                c2.markdown(value)
+            if acc.email and acc.email.lower() != s.username.lower():
+                st.warning(f"Les emails partent avec l'adresse de ta fiche ({acc.email}), mais tu te connectes "
+                           f"avec {s.username} : le serveur risque de refuser ou de modifier l'expéditeur.")
+            if st.button("Envoyer un email de test", icon=":material/send:", key="mail_test"):
+                try:
+                    with st.spinner("Envoi en cours…"):
+                        mailer.send_test(acc.email or s.username, s)
+                    st.success(f"Email de test envoyé à {acc.email or s.username} : vérifie ta boîte de réception.")
+                except mailer.MailError as err:
+                    st.error(str(err), icon=":material/error:")
+            return
+
+        keys = list(mailer.PROVIDERS)
+        provider = st.selectbox("Messagerie", keys, keys.index(s.provider) if s.provider in keys else 0,
+                                format_func=lambda k: mailer.PROVIDERS[k].label, key="mail_provider")
+        preset = mailer.PROVIDERS[provider]
+        st.caption(preset.help)
+        st.caption("Outlook / Hotmail / Microsoft 365 : pas encore pris en charge (Microsoft impose une connexion "
+                   "par son site, pas par mot de passe).")
+        if provider == "custom":
+            c1, c2, c3 = st.columns([3, 1, 2])
+            host = c1.text_input("Serveur SMTP", s.host, placeholder="smtp.exemple.fr", key="mail_host")
+            port = c2.number_input("Port", 1, 65535, int(s.port), key="mail_port")
+            security = c3.segmented_control("Sécurité", ["ssl", "starttls"], default=s.security, key="mail_security",
+                                            format_func={"ssl": "SSL (465)", "starttls": "STARTTLS (587)"}.get)
+        else:
+            host, port, security = preset.host, preset.port, preset.security
+        username = st.text_input("Identifiant (adresse email)", s.username or acc.email, key="mail_username")
+        has_password = bool(s.username and mailer.get_password(s.username))
+        password = st.text_input("Mot de passe" + (" d'application" if provider == "gmail" else ""), type="password",
+                                 key="mail_password",
+                                 placeholder="Laisser vide pour garder celui enregistré" if has_password else "")
+        bcc = st.toggle("M'envoyer une copie de chaque email", s.bcc_self if s.provider else not preset.saves_sent,
+                        key="mail_bcc", help="Utile si ta messagerie ne range pas les emails envoyés par Paperasse "
+                                             "dans « Envoyés » (Gmail le fait déjà).")
+        st.caption("Le mot de passe est rangé dans le gestionnaire d'identification de Windows, "
+                   "jamais dans les fichiers de Paperasse.")
+        with st.container(horizontal=True):
+            save = st.button("Enregistrer", type="primary", icon=":material/save:", key="mail_save")
+            cancel = st.button("Annuler", key="mail_cancel")
+            st.space("stretch")
+            remove = s.configured and st.button("Supprimer la configuration", icon=":material/delete:",
+                                                type="tertiary", key="mail_forget")
+        if cancel:
+            st.session_state.pop("account_edit", None)
+            st.rerun()
+        if remove:
+            mailer.forget(s)
+            st.session_state.pop("account_edit", None)
+            st.toast("Configuration supprimée", icon=":material/delete:")
+            st.rerun()
+        if save:
+            username = username.strip()
+            if not (host and username and security):
+                st.error("Serveur, sécurité et identifiant sont obligatoires.")
+                return
+            password = password.replace(" ", "") if provider == "gmail" else password
+            try:
+                if password:
+                    mailer.set_password(username, password)
+                elif not mailer.get_password(username):
+                    st.error("Indique le mot de passe.")
+                    return
+                if s.username and s.username != username:
+                    mailer.set_password(s.username, "")
+            except mailer.MailError as err:
+                st.error(str(err))
+                return
+            mailer.save(mailer.Settings(provider, host.strip(), int(port), security, username, bcc))
+            st.session_state.pop("account_edit", None)
+            st.toast("Envoi des emails configuré : fais un email de test", icon=":material/check:")
+            st.rerun()
+
+
 def _confirm_category(key: str, how: str) -> None:
     checklist.set_state("urssaf_category", True, f"{rules.CATEGORIES[key].label} ({how})")
 
@@ -219,6 +318,7 @@ def render():
     left, right = st.columns(2)
     with left:
         _card("company", acc)
+        _mail_card(acc)
     with right:
         _card("bank", acc)
         _card("invoicing", acc)

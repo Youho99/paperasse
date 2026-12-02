@@ -1,4 +1,5 @@
-"""Email drafts, without any mail server or password.
+"""Email drafts. Direct sending through the user's mail server lives in `mailer.py`; the fallbacks here need
+no server or password:
 
 - .eml file: a ready-to-send draft with the PDF attached (opens in Outlook, Thunderbird, Apple Mail...).
 - Gmail compose link: opens the right Gmail account with the text pre-filled (PDF attached by hand).
@@ -7,7 +8,7 @@
 import urllib.parse
 from dataclasses import dataclass
 from email.message import EmailMessage
-from email.utils import formatdate
+from email.utils import formatdate, make_msgid
 
 from .money import fmt_date, fmt_eur, period_label
 
@@ -58,16 +59,23 @@ def quote_draft(quote) -> Draft:
     return Draft(quote.buyer.get("email", ""), f"Devis {quote.number} - {seller['name']}", body)
 
 
-def eml(draft: Draft, sender: str, attachment: bytes, filename: str) -> bytes:
+def message(draft: Draft, sender: str, attachment: bytes | None = None, filename: str = "") -> EmailMessage:
     msg = EmailMessage()
     msg["To"] = draft.to
     if sender:
         msg["From"] = sender
     msg["Subject"] = draft.subject
     msg["Date"] = formatdate(localtime=True)
-    msg["X-Unsent"] = "1"  # Outlook opens it as an editable draft
+    msg["Message-ID"] = make_msgid(domain=sender.rpartition("@")[2] or None)
     msg.set_content(draft.body)
-    msg.add_attachment(attachment, maintype="application", subtype="pdf", filename=filename)
+    if attachment is not None:
+        msg.add_attachment(attachment, maintype="application", subtype="pdf", filename=filename)
+    return msg
+
+
+def eml(draft: Draft, sender: str, attachment: bytes, filename: str) -> bytes:
+    msg = message(draft, sender, attachment, filename)
+    msg["X-Unsent"] = "1"  # Outlook opens it as an editable draft
     return bytes(msg)
 
 

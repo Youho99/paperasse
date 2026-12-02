@@ -14,6 +14,8 @@ livre des recettes, URSSAF, admin checklist. Public GitHub repo.
 - Money is `Decimal`, stored as text. Never float for amounts.
 - Yearly figures: defaults in `paperasse/rules.py` (bump `DEFAULTS_YEAR` when re-checked), user overrides via `paperasse/figures.py`. Always read thresholds/legal rate through `figures`, never `rules` directly.
 - App binds to localhost only (`.streamlit/config.toml`).
+- Secrets (SMTP password...) go to the OS credential store via `keyring` (`mailer.py`), never in `.data/`, the DB
+  or the repo. Tests swap in an in-memory keyring (`tests/conftest.py`), never touch the real vault.
 - Keep README in sync with behavior changes.
 
 ## Commands

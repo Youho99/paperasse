@@ -245,7 +245,8 @@ def _render_issued(doc: documents.Document):
 
     st.subheader("Envoi au client")
     with st.expander("Préparer l'email", icon=":material/mail:", expanded=doc.sent_on is None):
-        email_panel(doc, mail.invoice_draft(doc), f"mail_{doc.id}")
+        email_panel(doc, mail.invoice_draft(doc), f"mail_{doc.id}",
+                    on_sent=None if doc.sent_on else lambda: documents.mark_sent(doc.id, date.today(), "email"))
     if doc.sent_on:
         c1, c2 = st.columns([3, 1], vertical_alignment="center")
         c1.markdown(f":material/mark_email_read: Envoyée le **{doc.sent_on:%d/%m/%Y}**")
@@ -328,7 +329,8 @@ def _render_reminders(doc: documents.Document) -> None:
     if level == 3:
         st.info("Une mise en demeure s'envoie idéalement par lettre recommandée avec accusé de réception "
                 "(le texte ci-dessous peut servir de courrier).", icon=":material/gavel:")
-    email_panel(doc, reminders.draft(doc, level), f"rem_{doc.id}_{level}")
+    email_panel(doc, reminders.draft(doc, level), f"rem_{doc.id}_{level}",
+                on_sent=lambda: reminders.record(doc.id, level, date.today()))
     if st.button("Marquer cette relance comme envoyée", icon=":material/mark_email_read:", key=f"rem_sent_{doc.id}"):
         reminders.record(doc.id, level, date.today())
         st.toast("Relance enregistrée", icon=":material/check:")

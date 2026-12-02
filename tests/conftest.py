@@ -41,3 +41,31 @@ def make_draft(my_account, client_id):
         )
         return documents.save_draft(doc)
     return _make
+
+
+class _MemoryKeyring:
+    """In-memory credential store: tests never touch the real OS vault."""
+    priority = 1
+
+    def __init__(self):
+        self.store = {}
+
+    def get_password(self, service, user):
+        return self.store.get((service, user))
+
+    def set_password(self, service, user, password):
+        self.store[(service, user)] = password
+
+    def delete_password(self, service, user):
+        import keyring.errors
+        if self.store.pop((service, user), None) is None:
+            raise keyring.errors.PasswordDeleteError()
+
+
+@pytest.fixture(autouse=True)
+def memory_keyring(monkeypatch):
+    import keyring
+    backend = _MemoryKeyring()
+    for name in ("get_password", "set_password", "delete_password"):
+        monkeypatch.setattr(keyring, name, getattr(backend, name))
+    return backend
