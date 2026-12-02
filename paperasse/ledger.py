@@ -6,7 +6,7 @@ not on what was invoiced.
 import calendar
 import json
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from . import account as account_mod
@@ -100,27 +100,64 @@ def _declarations() -> dict[str, tuple[date | None, Decimal | None]]:
     }
 
 
+FIRST_DECLARATION_DELAY_DAYS = 90  # service-public.gouv.fr F36232: first declaration at least 90 days after start
+
+
+def _regular_bounds(year: int, frequency: str) -> list[tuple[str, str, date, date]]:
+    if frequency == "quarterly":
+        return [(f"{year}-T{q}", f"T{q} {year}", date(year, 3 * q - 2, 1), _month_end(year, 3 * q))
+                for q in range(1, 5)]
+    return [(f"{year}-{m:02d}", f"{MONTHS_FR[m - 1].capitalize()} {year}", date(year, m, 1), _month_end(year, m))
+            for m in range(1, 13)]
+
+
+def deadline_for(period_end: date) -> date:
+    """End of the month following the period (monthly and quarterly alike)."""
+    return _month_end(period_end.year + (period_end.month == 12), period_end.month % 12 + 1)
+
+
+def first_period_end(activity_start: date, frequency: str) -> date:
+    """End of the first declaration: it groups every period from the start of activity until the first period
+    that can be declared at least 90 days after the start (e.g. monthly, start 15/09 -> 15/09 to 31/12, declared
+    in January, as in the service-public example). The exact date is shown in the URSSAF personal space."""
+    earliest = activity_start + timedelta(days=FIRST_DECLARATION_DELAY_DAYS)
+    year = activity_start.year
+    while True:
+        for _, _, _, end in _regular_bounds(year, frequency):
+            if end >= activity_start and end + timedelta(days=1) >= earliest:
+                return end
+        year += 1
+
+
 def declaration_periods(year: int, acc: account_mod.Account | None = None) -> list[Period]:
+    """Declaration periods ending in `year`. None before the start of activity (nor without a start date); the
+    first one starts on the start date and may span several months, or even the previous year."""
     acc = acc or account_mod.load()
-    if acc.declaration_frequency == "quarterly":
-        bounds = [(f"{year}-T{q}", f"T{q} {year}", date(year, 3 * q - 2, 1), _month_end(year, 3 * q))
-                  for q in range(1, 5)]
-    else:
-        bounds = [(f"{year}-{m:02d}", f"{MONTHS_FR[m - 1].capitalize()} {year}", date(year, m, 1), _month_end(year, m))
-                  for m in range(1, 13)]
-    year_entries = entries(year)
+    if not acc.activity_start:
+        return []
+    activity_start = date.fromisoformat(acc.activity_start)
+    first_end = first_period_end(activity_start, acc.declaration_frequency)
     declared = _declarations()
+    cashed = entries()
     periods = []
-    for key, label, start, end in bounds:
-        next_month = end.month % 12 + 1
-        next_year = end.year + (1 if end.month == 12 else 0)
-        deadline = _month_end(next_year, next_month)  # end of the month following the period
-        ca = sum((e.amount for e in year_entries if start <= e.date <= end), Decimal("0"))
+    for key, label, start, end in _regular_bounds(year, acc.declaration_frequency):
+        if end < first_end:
+            continue
+        merged_keys = [key]
+        if end == first_end:
+            merged_keys = [k for y in range(activity_start.year, year + 1)
+                           for k, _, _, e in _regular_bounds(y, acc.declaration_frequency)
+                           if activity_start <= e <= end or k == key]
+            start = activity_start
+            label = (f"Du {start:%d/%m/%Y} au {end:%d/%m/%Y} (1re déclaration)"
+                     if len(merged_keys) > 1 or start.day != 1 else label)
+        deadline = deadline_for(end)
+        ca = sum((e.amount for e in cashed if start <= e.date <= end), Decimal("0"))
         rate = Decimal(str(acc.rate_on(start))) / 100
-        is_declared = key in declared
-        declared_on, declared_amount = declared.get(key, (None, None))
+        found = next((k for k in [key, *merged_keys] if k in declared), None)
+        declared_on, declared_amount = declared.get(found, (None, None))
         periods.append(Period(key, label, start, end, deadline, ca, round_cents(ca * rate),
-                              is_declared, declared_on, declared_amount))
+                              found is not None, declared_on, declared_amount))
     return periods
 
 
@@ -168,7 +205,8 @@ def declaration_guide(period: Period, acc: account_mod.Account | None = None) ->
         f"Connecte-toi sur [autoentrepreneur.urssaf.fr]({DECLARATION_URL}), menu **Déclarer et payer**, "
         f"échéance **{period.label}**.",
         f"Case **« {FORM_FIELDS[acc.category]} »** : saisis {amount}. C'est le CA **encaissé** du "
-        f"{period.start:%d/%m} au {period.end:%d/%m/%Y} (sommes reçues, pas les factures émises)."
+        f"{period.start.strftime('%d/%m' if period.start.year == period.end.year else '%d/%m/%Y')} "
+        f"au {period.end:%d/%m/%Y} (sommes reçues, pas les factures émises)."
         + (" Même à 0 €, saisis 0 et valide : la déclaration est obligatoire." if period.turnover == 0 else ""),
         f"Laisse **0** dans les autres cases : {others}.",
         f"Rien d'autre à saisir : {computed_text}, l'URSSAF {'les calcule' if len(computed) > 1 else 'la calcule'} "

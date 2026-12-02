@@ -26,7 +26,7 @@ Tout tourne sur ton ordinateur. Aucune donnée n'est envoyée nulle part (seule 
 - **Import du relevé bancaire (CSV)** : les virements reçus sont rapprochés des factures (montant, numéro, nom du client) ; tu valides et les encaissements sont créés.
 - **Livre des recettes** : rempli automatiquement à chaque encaissement, exportable en CSV.
 - **URSSAF**
-  - Montant à déclarer par mois ou par trimestre, avec la date limite.
+  - Montant à déclarer par mois ou par trimestre, avec la date limite. Aucune déclaration avant le début d'activité ; la première regroupe les premiers mois, jusqu'à la première échéance qui tombe au moins 90 jours après le début (règle de service-public.gouv.fr). La date exacte reste celle affichée dans ton espace URSSAF.
   - Aide au remplissage (« Comment remplir ? » sur le tableau de bord, et sur la page Recettes & URSSAF) : la case du formulaire à remplir (« Montant BIC prestations »…), le montant, les cases à laisser à 0, le total de cotisations attendu et la liste des encaissements de la période.
   - Estimation des cotisations, ACRE comprise (réduction et date de fin calculées depuis la date de début d'activité).
   - Tu marques chaque déclaration comme faite (date et montant facultatifs) : le rappel disparaît du tableau de bord.

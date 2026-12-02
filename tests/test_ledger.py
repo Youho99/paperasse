@@ -1,7 +1,7 @@
 import sqlite3
 from datetime import date
 
-from paperasse import config, db, documents, ledger
+from paperasse import account, config, db, documents, ledger
 
 
 def test_due_declaration_can_be_marked_done(make_draft):
@@ -69,3 +69,46 @@ def test_declaration_guide_names_the_form_field(make_draft, my_account):
     assert [e.number for e in ledger.period_entries(september)] == [invoice.number]
     august = next(p for p in ledger.declaration_periods(2026) if p.key == "2026-08")
     assert "Même à 0 €" in "\n".join(ledger.declaration_guide(august))
+
+
+def test_no_declaration_without_or_before_activity_start(my_account):
+    my_account.activity_start = ""
+    account.save(my_account)
+    assert ledger.declaration_periods(2026) == [] and ledger.due_declarations(date(2026, 12, 2)) == []
+    my_account.activity_start = "2026-03-01"
+    account.save(my_account)
+    keys = [p.key for p in ledger.declaration_periods(2026)]
+    assert keys[0] == "2026-05" and "2026-02" not in keys  # 01/03 + 90 days = 30/05: March to May grouped
+
+
+def test_first_declaration_groups_the_first_months():
+    # service-public.gouv.fr F36232 example: monthly, start in September, first declaration in January
+    assert ledger.first_period_end(date(2025, 9, 15), "monthly") == date(2025, 12, 31)
+    assert ledger.first_period_end(date(2025, 9, 15), "quarterly") == date(2025, 12, 31)
+    assert ledger.first_period_end(date(2026, 1, 1), "quarterly") == date(2026, 3, 31)  # 01/01 + 90 = 01/04
+    assert ledger.first_period_end(date(2026, 1, 2), "quarterly") == date(2026, 6, 30)
+
+
+def test_first_declaration_across_years(my_account, make_draft):
+    my_account.activity_start = "2025-11-10"
+    account.save(my_account)
+    doc = documents.issue(make_draft(), date(2025, 12, 1))
+    documents.add_payment(doc.id, date(2025, 12, 20), doc.total, "transfer")
+    assert ledger.declaration_periods(2025) == []
+    first = ledger.declaration_periods(2026)[0]
+    assert (first.key, first.start, first.end, first.deadline) == ("2026-02", date(2025, 11, 10), date(2026, 2, 28),
+                                                                   date(2026, 3, 31))
+    assert first.turnover == doc.total and "1re déclaration" in first.label
+    ledger.mark_declared("2026-02")
+    assert ledger.declaration_periods(2026)[0].declared
+
+
+def test_guide_shows_start_year_when_first_period_spans_years(my_account):
+    my_account.activity_start = "2025-11-10"
+    account.save(my_account)
+    steps = ledger.declaration_guide(ledger.declaration_periods(2026)[0])
+    assert "du 10/11/2025 au 28/02/2026" in steps[1] and steps[1].startswith("Case")
+    my_account.activity_start = "2025-06-01"
+    account.save(my_account)
+    assert "du 01/09 au 30/09/2026" in ledger.declaration_guide(
+        next(p for p in ledger.declaration_periods(2026) if p.key == "2026-09"))[1]

@@ -18,7 +18,7 @@ def my_account():
     acc = account.Account(
         name="Jeanne Exemple", address_line1="1 rue de la Paix", postcode="75002", city="Paris",
         siret="732 829 320 00074", bank_holder="Jeanne Exemple",
-        iban="FR76 3000 6000 0112 3456 7890 189", bic="AGRIFRPP", email="jeanne@example.com",
+        iban="FR76 3000 6000 0112 3456 7890 189", bic="AGRIFRPP", email="jeanne@example.com", activity_start="2025-06-01",
     )
     account.save(acc)
     return acc
