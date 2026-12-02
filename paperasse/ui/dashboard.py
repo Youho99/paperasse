@@ -47,16 +47,19 @@ def declaration_help(period: ledger.Period) -> None:
 def declaration_card(period: ledger.Period, key_prefix: str) -> None:
     """The amount to declare, then one primary action (declaring happens on the URSSAF site) and a secondary one
     to record it here. The date sits in a popover: it is today nearly every time."""
-    actions = _todo_card(
-        ":material/assignment:", f"Déclaration URSSAF — {period.label}",
+    card = st.container(border=True)
+    card.markdown(f"**:material/assignment: Déclaration URSSAF — {period.label}**")
+    card.markdown(
         f"À faire avant le **{period.deadline:%d/%m/%Y}** · cotisations estimées : {fmt_eur(period.contributions)}"
-        + (" · même à 0 €, la déclaration est obligatoire." if period.turnover == 0 else "")
-        + f"\n\nCase « {ledger.FORM_FIELDS[account.load().category]} » : **{fmt_eur(period.turnover)}**, "
-          "0 dans les autres.",
-    )
-    with actions:
-        with st.popover("Comment remplir ?", icon=":material/help:"):
+        + (" · même à 0 €, la déclaration est obligatoire." if period.turnover == 0 else ""))
+    # The help sits next to the line it explains, not among the actions.
+    with card.container(horizontal=True, vertical_alignment="center", gap="small"):
+        st.markdown(f"Case « {ledger.FORM_FIELDS[account.load().category]} » : **{fmt_eur(period.turnover)}**, "
+                    "0 dans les autres.", width="content")
+        with st.popover("Comment remplir ?", icon=":material/help:", type="tertiary",
+                        key=f"{key_prefix}_help_{period.key}"):
             declaration_help(period)
+    with card.container(horizontal=True, vertical_alignment="bottom"):
         st.link_button("Ouvrir l'URSSAF", ledger.DECLARATION_URL, icon=":material/open_in_new:", type="primary")
         with st.popover("Marquer comme déclarée", icon=":material/task_alt:"):
             declared_on = st.date_input("Déclarée le", date.today(), max_value=date.today(), format="DD/MM/YYYY",
