@@ -32,6 +32,7 @@ class Account:
     # URSSAF
     category: str = "bnc"
     declaration_frequency: str = "monthly"  # or "quarterly"
+    frequency_confirmed: bool = False  # chosen by the user, not just the default (Premiers pas asks for it)
     social_rate: float = rules.CATEGORIES["bnc"].social_rate
     cfp_rate: float = rules.CATEGORIES["bnc"].cfp_rate
     versement_liberatoire: bool = False
@@ -96,6 +97,13 @@ class Account:
             out.append("BIC invalide (format)")
         if self.vat_number and self.vat_number.upper().startswith("FR") and not is_valid_fr_vat(self.vat_number):
             out.append("N° de TVA invalide (clé de contrôle)")
+        return out
+
+    def setup_missing(self) -> list[str]:
+        """What is still needed before the app opens all its pages ("Premiers pas")."""
+        out = self.problems()
+        if not self.activity_start:
+            out.append("Date de début d'activité manquante")
         return out
 
 

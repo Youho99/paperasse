@@ -7,6 +7,7 @@ Tout tourne sur ton ordinateur. Aucune donnée n'est envoyée nulle part (seule 
 
 ## Fonctionnalités
 
+- **Premiers pas guidés** : tant que le minimum n'est pas renseigné (identité, SIRET, adresse, début d'activité, activité, fréquence de déclaration, banque), seules les pages « Premiers pas », « Mon compte » et « Sauvegarde » sont proposées. Le SIRET suffit à pré-remplir le reste depuis l'annuaire public (nom, adresse, n° de TVA, date de création, activité d'après le code APE). Une sauvegarde peut y être restaurée pour une réinstallation.
 - **Clients** : recherche par SIREN, SIRET ou nom dans l'annuaire public pour pré-remplir la fiche.
 - **Factures et avoirs**
   - Brouillon → émission → paiement.
@@ -43,7 +44,7 @@ Tout tourne sur ton ordinateur. Aucune donnée n'est envoyée nulle part (seule 
   - Factures en retard.
   - Inactivité (radiation après 24 mois sans chiffre d'affaires).
 - **Checklist des obligations** : plateforme agréée, espace impots.gouv, n° de TVA…
-- **Sauvegardes** en un clic : un zip contenant la base et tous les PDF.
+- **Sauvegardes** en un clic : un zip contenant la base et tous les PDF. Restauration possible sur une installation neuve (sans client ni facture).
 - **Clôture annuelle** : rapport PDF de l'année (livre des recettes, factures avec empreintes, déclarations) archivé, et encaissements de l'année figés.
 
 ## Installation
@@ -68,12 +69,10 @@ Sous Windows, double-clique simplement sur `Paperasse.bat`.
 
 L'app s'ouvre dans le navigateur, sur `http://localhost:8501`.
 
-Au premier lancement, commence par :
-1. **Mon compte** : renseigne tes infos et ta banque, puis clique **Vérifier avec mon SIRET** dans la carte
-   URSSAF : Paperasse déduit ta catégorie (BIC ventes, BIC prestations ou BNC) de ton code APE quand c'est
-   possible. Elle est en BNC par défaut, et le tableau de bord le signale tant qu'elle n'est pas confirmée.
-2. **Clients** : ajoute un client.
-3. **Factures** : crée ta première facture.
+Au premier lancement, la page **Premiers pas** te guide en quatre étapes (entreprise à partir de ton SIRET,
+URSSAF, banque) ; le reste de l'app s'ouvre ensuite. Tu peux aussi y restaurer une sauvegarde. Puis :
+1. **Clients** : ajoute un client.
+2. **Factures** : crée ta première facture.
 
 ## Mises à jour
 

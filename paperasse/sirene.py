@@ -21,6 +21,10 @@ class Company:
     postcode: str
     city: str
     active: bool
+    created: str = ""  # ISO date the company was created: start of activity for a micro-entrepreneur
+    naf: str = ""  # APE code
+    artisan: bool = False  # registered in the Répertoire des métiers
+    vat_number: str = ""
 
     @property
     def label(self) -> str:
@@ -89,5 +93,9 @@ def search(query: str, limit: int = 5, timeout: float = 8.0) -> list[Company]:
             postcode=siege.get("code_postal") or "",
             city=nice_case(siege.get("libelle_commune") or ""),
             active=r.get("etat_administratif") == "A",
+            created=r.get("date_creation") or "",
+            naf=siege.get("activite_principale") or r.get("activite_principale") or "",
+            artisan=bool(siege.get("activite_principale_registre_metier")),
+            vat_number=next(iter(r.get("tva") or []), "") or "",
         ))
     return out

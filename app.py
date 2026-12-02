@@ -22,4 +22,4 @@ st.html("""<style>
 .stToastContainer:hover .stToast::after { animation-play-state: paused; }
 @keyframes toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 </style>""")
-st.navigation(nav.PAGES).run()
+st.navigation(nav.pages()).run()

@@ -22,7 +22,24 @@ def render():
         c2.download_button("Télécharger", path.read_bytes(), file_name=path.name, mime="application/zip",
                            key=path.name, icon=":material/download:")
 
+    if backup.can_restore():
+        _restore_section()
     _closure_section()
+
+
+def _restore_section() -> None:
+    st.subheader("Restaurer une sauvegarde")
+    st.caption("Possible tant que Paperasse ne contient ni client ni facture (nouvelle installation) : la sauvegarde "
+               "remplace tout.")
+    upload = st.file_uploader("Fichier paperasse_….zip", type="zip", key="restore_upload")
+    if upload and st.button("Restaurer cette sauvegarde", icon=":material/restore:"):
+        try:
+            backup.restore(upload.getvalue())
+        except ValueError as err:
+            st.error(str(err), icon=":material/error:")
+            return
+        st.toast("Sauvegarde restaurée", icon=":material/check:")
+        st.rerun()
 
 
 def _closure_section() -> None:

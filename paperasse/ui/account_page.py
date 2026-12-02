@@ -134,6 +134,8 @@ def _card(section: str, acc: account.Account) -> None:
                     value = ""
                 setattr(acc, attr, value if value is not None else getattr(acc, attr))
             acc.iban, acc.bic = acc.iban.upper(), acc.bic.upper()
+            if section == "urssaf":
+                acc.frequency_confirmed = True
             if section == "urssaf" and acc.category != account.load().category:
                 _confirm_category(acc.category, "choisie dans Mon compte")
             if reset:
