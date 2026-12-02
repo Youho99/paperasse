@@ -7,7 +7,7 @@ import streamlit as st
 
 from paperasse import account, ledger
 from paperasse.money import fmt_eur
-from paperasse.ui import charts
+from paperasse.ui import charts, dashboard
 
 
 def _csv(entries) -> bytes:
@@ -67,6 +67,7 @@ def render():
                f"Déclaration sur [autoentrepreneur.urssaf.fr]({ledger.DECLARATION_URL}), même si le CA est de 0 €.")
     today = date.today()
     periods = [p for p in ledger.declaration_periods(year, acc) if p.start <= today]
+    _declaration_help(periods, today)
     st.caption("Coche les périodes déjà déclarées. La date et le montant sont facultatifs : "
                "laisse-les vides si tu ne t'en souviens pas. Rien n'est supposé à ta place.")
     with st.form(f"declarations_{year}", border=False):
@@ -98,6 +99,18 @@ def render():
                     ledger.unmark_declared(period.key)
             st.toast("Déclarations enregistrées", icon=":material/check:")
             st.rerun()
+
+
+def _declaration_help(periods: list, today: date) -> None:
+    """What to type where on the URSSAF form, for a closed period (the one to declare now by default)."""
+    closed = [p for p in periods if p.end < today]
+    if not closed:
+        return
+    default = next((i for i, p in enumerate(closed) if p.status(today) == "À déclarer"), len(closed) - 1)
+    with st.expander("Aide : quoi remplir sur le formulaire URSSAF", icon=":material/help:",
+                     expanded=closed[default].status(today) == "À déclarer"):
+        period = st.selectbox("Période", closed, index=default, format_func=lambda p: f"{p.label} — {p.status(today)}")
+        dashboard.declaration_help(period)
 
 
 def _tax_section(year: int) -> None:

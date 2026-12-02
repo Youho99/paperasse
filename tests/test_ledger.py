@@ -53,3 +53,19 @@ def test_tax_summary(make_draft, my_account):
     from paperasse import account
     account.save(my_account)
     assert ledger.tax_summary(2026).box == "5TE"
+
+
+def test_declaration_guide_names_the_form_field(make_draft, my_account):
+    from paperasse import account
+    invoice = documents.issue(make_draft(), date(2026, 9, 10))
+    documents.add_payment(invoice.id, date(2026, 9, 20), "350.40", "transfer")
+    my_account.category = "bic_services"
+    account.save(my_account)
+    september = next(p for p in ledger.declaration_periods(2026) if p.key == "2026-09")
+    text = "\n".join(ledger.declaration_guide(september))
+    assert "« Montant BIC prestations »" in text and "350,40" in text and "350 €" in text
+    assert "« Montant BNC »" in text and "« Montant LMTC »" in text  # the other fields stay at 0
+    assert "chambre consulaire" in text
+    assert [e.number for e in ledger.period_entries(september)] == [invoice.number]
+    august = next(p for p in ledger.declaration_periods(2026) if p.key == "2026-08")
+    assert "Même à 0 €" in "\n".join(ledger.declaration_guide(august))

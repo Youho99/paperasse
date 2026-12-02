@@ -7,7 +7,7 @@ import calendar
 import json
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from . import account as account_mod
 from . import checklist, db, documents, figures, rules
@@ -129,6 +129,57 @@ def due_declarations(today: date | None = None) -> list[Period]:
     today = today or date.today()
     candidates = declaration_periods(today.year - 1) + declaration_periods(today.year)
     return [p for p in candidates if p.end < today <= p.deadline and not p.declared]
+
+
+# Field names on the URSSAF declaration form (autoentrepreneur.urssaf.fr, December 2026). The form shows every
+# field; only the one matching the category gets the turnover, the others stay at 0.
+FORM_FIELDS = {
+    "bic_sales": "Montant BIC ventes",
+    "bic_services": "Montant BIC prestations",
+    "bnc": "Montant BNC",
+}
+OTHER_FORM_FIELDS = ("Montant LMTC",)  # furnished tourist rentals, never filled by Paperasse users
+
+
+def period_entries(period: Period) -> list[Entry]:
+    return [e for e in entries(period.start.year) if period.start <= e.date <= period.end]
+
+
+def declaration_guide(period: Period, acc: account_mod.Account | None = None) -> list[str]:
+    """Step-by-step help to fill the URSSAF form for this period, as Markdown (one string per step)."""
+    acc = acc or account_mod.load()
+    whole = period.turnover.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    if whole == period.turnover:
+        amount = f"**{whole} €**"
+    else:
+        amount = f"**{fmt_eur(period.turnover)}** (ou **{whole} €** si le formulaire n'accepte que des euros entiers)"
+    others = ", ".join(f"« {v} »" for k, v in FORM_FIELDS.items() if k != acc.category)
+    others += "".join(f", « {v} »" for v in OTHER_FORM_FIELDS)
+    computed = ["la formation professionnelle"]
+    if acc.category != "bnc":
+        computed.append("la taxe pour frais de chambre consulaire")
+    if acc.versement_liberatoire:
+        computed.append("l'impôt (versement libératoire)")
+    computed_text = ", ".join(computed[:-1]) + " et " + computed[-1] if len(computed) > 1 else computed[0]
+    acre_end = acc.acre_end()
+    rate = (f"{acc.rate_on(period.start):.1f} %".replace(".", ",")
+            + (", ACRE incluse" if acre_end and period.start <= acre_end else ""))
+    return [
+        f"Connecte-toi sur [autoentrepreneur.urssaf.fr]({DECLARATION_URL}), menu **Déclarer et payer**, "
+        f"échéance **{period.label}**.",
+        f"Case **« {FORM_FIELDS[acc.category]} »** : saisis {amount}. C'est le CA **encaissé** du "
+        f"{period.start:%d/%m} au {period.end:%d/%m/%Y} (sommes reçues, pas les factures émises)."
+        + (" Même à 0 €, saisis 0 et valide : la déclaration est obligatoire." if period.turnover == 0 else ""),
+        f"Laisse **0** dans les autres cases : {others}.",
+        f"Rien d'autre à saisir : {computed_text}, l'URSSAF {'les calcule' if len(computed) > 1 else 'la calcule'} "
+        "à partir de ce CA.",
+        f"Contrôle : le total affiché devrait être proche de **{fmt_eur(period.contributions)}** ({rate})"
+        + (", un peu plus avec la taxe de chambre consulaire. " if acc.category != "bnc" else ". ") +
+        "Quelques euros d'écart = arrondis ; un gros écart = vérifier la catégorie et les taux dans Mon compte.",
+        f"Valide, puis paie avant le **{period.deadline:%d/%m/%Y}** (prélèvement SEPA à l'échéance, ou carte) "
+        "et télécharge le justificatif.",
+        "Reviens ici : **Marquer comme déclarée**.",
+    ]
 
 
 def mark_declared(period_key: str, declared_on: date | None = None, amount: Decimal | None = None) -> None:

@@ -27,6 +27,7 @@ Tout tourne sur ton ordinateur. Aucune donnée n'est envoyée nulle part (seule 
 - **Livre des recettes** : rempli automatiquement à chaque encaissement, exportable en CSV.
 - **URSSAF**
   - Montant à déclarer par mois ou par trimestre, avec la date limite.
+  - Aide au remplissage (« Comment remplir ? » sur le tableau de bord, et sur la page Recettes & URSSAF) : la case du formulaire à remplir (« Montant BIC prestations »…), le montant, les cases à laisser à 0, le total de cotisations attendu et la liste des encaissements de la période.
   - Estimation des cotisations, ACRE comprise (réduction et date de fin calculées depuis la date de début d'activité).
   - Tu marques chaque déclaration comme faite (date et montant facultatifs) : le rappel disparaît du tableau de bord.
 - **Facturation récurrente** : par client, une règle du type « tous les mois, facturer 350 € ». L'app le rappelle dans « À faire » et pré-remplit le brouillon ; rien n'est émis ni envoyé automatiquement.
