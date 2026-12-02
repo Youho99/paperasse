@@ -5,7 +5,7 @@ from datetime import date
 
 import streamlit as st
 
-from paperasse import account, checklist, mailer, rules, sirene
+from paperasse import account, checklist, mailer, microsoft, rules, sirene
 from paperasse.validators import format_iban, format_siret
 
 FREQUENCIES = {"monthly": "Mensuelle", "quarterly": "Trimestrielle"}
@@ -162,11 +162,18 @@ def _mail_card(acc: account.Account) -> None:
                 st.caption("Non configuré : les factures s'envoient à la main (brouillon .eml, lien Gmail…). "
                            "Configure ta messagerie pour les envoyer en un clic, PDF joint, depuis ton adresse.")
                 return
-            for label, value in [("Messagerie", s.label), ("Identifiant", s.username),
-                                 ("Serveur", f"{s.host}:{s.port} ({'SSL' if s.security == 'ssl' else 'STARTTLS'})"),
-                                 ("Mot de passe", "enregistré dans le coffre Windows" if mailer.get_password(s.username)
-                                  else ":red[manquant]"),
-                                 ("Copie à moi-même", "Oui" if s.bcc_self else "Non")]:
+            if s.oauth:
+                rows = [("Messagerie", s.label), ("Compte", s.username),
+                        ("Connexion", "active" if microsoft.signed_in(s.ms_client_id, s.username)
+                         else ":red[à refaire (bouton Modifier)]"),
+                        ("Copie", "dans « Éléments envoyés »")]
+            else:
+                rows = [("Messagerie", s.label), ("Identifiant", s.username),
+                        ("Serveur", f"{s.host}:{s.port} ({'SSL' if s.security == 'ssl' else 'STARTTLS'})"),
+                        ("Mot de passe", "enregistré dans le coffre Windows" if mailer.get_password(s.username)
+                         else ":red[manquant]"),
+                        ("Copie à moi-même", "Oui" if s.bcc_self else "Non")]
+            for label, value in rows:
                 c1, c2 = st.columns([2, 3])
                 c1.caption(label)
                 c2.markdown(value)
@@ -187,8 +194,9 @@ def _mail_card(acc: account.Account) -> None:
                                 format_func=lambda k: mailer.PROVIDERS[k].label, key="mail_provider")
         preset = mailer.PROVIDERS[provider]
         st.caption(preset.help)
-        st.caption("Outlook / Hotmail / Microsoft 365 : pas encore pris en charge (Microsoft impose une connexion "
-                   "par son site, pas par mot de passe).")
+        if preset.oauth:
+            _microsoft_setup(acc, s)
+            return
         if provider == "custom":
             c1, c2, c3 = st.columns([3, 1, 2])
             host = c1.text_input("Serveur SMTP", s.host, placeholder="smtp.exemple.fr", key="mail_host")
@@ -238,10 +246,97 @@ def _mail_card(acc: account.Account) -> None:
             except mailer.MailError as err:
                 st.error(str(err))
                 return
+            if s.oauth:
+                microsoft.sign_out(s.ms_client_id, s.username)
             mailer.save(mailer.Settings(provider, host.strip(), int(port), security, username, bcc))
             st.session_state.pop("account_edit", None)
             st.toast("Envoi des emails configuré : fais un email de test", icon=":material/check:")
             st.rerun()
+
+
+MS_REGISTRATION_STEPS = """
+Microsoft demande que chaque application qui envoie des emails soit déclarée chez lui. Cette déclaration
+donne un **ID d'application** : ce n'est pas un mot de passe, il ne donne accès à rien tout seul.
+
+**Qui peut le faire ?** Il faut un compte Microsoft 365 **d'entreprise ou d'école** (ou demander à son
+administrateur, qui fait cette déclaration). Avec un compte Hotmail / Outlook.com **personnel**, Microsoft refuse
+(erreur `AADSTS90123`) tant qu'on n'a pas ouvert un compte Azure, qui demande une carte bancaire.
+
+**1. Ouvrir le centre Microsoft Entra**
+- Va sur [entra.microsoft.com](https://entra.microsoft.com) et connecte-toi avec ton compte Microsoft 365.
+
+**2. Créer l'application**
+- Menu de gauche : **Applications** → **Inscriptions d'applications** → bouton **+ Nouvelle inscription**.
+- **Nom** : `Paperasse`.
+- **Types de comptes pris en charge** : la ligne qui contient **« et comptes Microsoft personnels »**
+  (« Comptes dans un annuaire organisationnel … et comptes Microsoft personnels »).
+- **URI de redirection** : dans la liste, choisis **Client public/natif (mobile et bureau)**, et tape
+  `http://localhost` dans la case à côté.
+- Clique sur **S'inscrire**.
+
+**3. Autoriser l'envoi d'emails**
+- Dans l'application créée, menu de gauche : **Autorisations de l'API** → **+ Ajouter une autorisation**.
+- Choisis **Microsoft Graph** → **Autorisations déléguées**.
+- Tape `Mail.Send` dans la recherche, coche **Mail.Send**, puis clique sur **Ajouter des autorisations**.
+
+**4. Copier l'ID**
+- Menu de gauche : **Vue d'ensemble**.
+- Copie la valeur **ID d'application (client)** (le bouton de copie apparaît au survol) et colle-la dans la
+  case ci-dessus.
+"""
+
+
+def _microsoft_setup(acc: account.Account, s: mailer.Settings) -> None:
+    """Microsoft accounts: one sign-in in the browser, no password stored."""
+    username = st.text_input("Adresse Microsoft", s.username or acc.email, key="ms_username",
+                             help="Pré-remplit la page de connexion Microsoft.")
+    current_id = s.client_id or microsoft.DEFAULT_CLIENT_ID
+    if microsoft.DEFAULT_CLIENT_ID:
+        with st.expander("Avancé : ID d'application Microsoft"):
+            client_id = st.text_input("ID d'application (client)", current_id, key="ms_client_id",
+                                      help="Seulement si ton organisation impose sa propre déclaration d'application.")
+    else:
+        client_id = st.text_input("ID d'application (client)", current_id, key="ms_client_id",
+                                  placeholder="00000000-0000-0000-0000-000000000000")
+        with st.expander("Comment obtenir cet ID ? (une seule fois, environ 10 minutes)",
+                         icon=":material/help:", expanded=not current_id):
+            st.markdown(MS_REGISTRATION_STEPS)
+    st.caption("Une page Microsoft s'ouvre dans ton navigateur : connecte-toi et accepte que Paperasse envoie des "
+               "emails en ton nom. Reviens ensuite ici.")
+    st.caption(":orange[Fonction expérimentale : pas encore testée avec un vrai compte Microsoft. "
+               "Fais un email de test avant de t'en servir pour une facture.]")
+    with st.container(horizontal=True):
+        connect = st.button("Se connecter à Microsoft", type="primary", icon=":material/login:", key="ms_connect",
+                            disabled=not client_id.strip())
+        cancel = st.button("Annuler", key="mail_cancel")
+        st.space("stretch")
+        remove = s.configured and st.button("Supprimer la configuration", icon=":material/delete:",
+                                            type="tertiary", key="mail_forget")
+    if cancel:
+        st.session_state.pop("account_edit", None)
+        st.rerun()
+    if remove:
+        mailer.forget(s)
+        st.session_state.pop("account_edit", None)
+        st.toast("Configuration supprimée", icon=":material/delete:")
+        st.rerun()
+    if connect:
+        client_id = client_id.strip()
+        try:
+            with st.spinner("En attente de la connexion dans le navigateur (5 minutes maximum)…"):
+                signed = microsoft.sign_in(client_id, username.strip())
+        except microsoft.MicrosoftError as err:
+            st.error(str(err), icon=":material/error:")
+            return
+        if s.configured and not s.oauth:
+            mailer.set_password(s.username, "")  # drop the old SMTP password
+        elif s.oauth and s.username.lower() != signed.lower():
+            microsoft.sign_out(s.ms_client_id, s.username)
+        mailer.save(mailer.Settings("microsoft", username=signed,
+                                    client_id="" if client_id == microsoft.DEFAULT_CLIENT_ID else client_id))
+        st.session_state.pop("account_edit", None)
+        st.toast(f"Connecté à Microsoft ({signed}) : fais un email de test", icon=":material/check:")
+        st.rerun()
 
 
 def _confirm_category(key: str, how: str) -> None:

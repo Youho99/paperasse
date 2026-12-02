@@ -1,9 +1,12 @@
+import base64
+import json
 import smtplib
+import urllib.request
 from datetime import date
 
 import pytest
 
-from paperasse import config, documents, mail, mailer
+from paperasse import config, documents, mail, mailer, microsoft
 
 
 class FakeSMTP:
@@ -85,3 +88,50 @@ def test_starttls_and_errors(fake_smtp):
         mailer.send(mail.Draft("a@b.fr", "s", "b"), "me@x.fr", settings=s)
     with pytest.raises(mailer.MailError, match="pas configuré"):
         mailer.send(mail.Draft("a@b.fr", "s", "b"), "me@x.fr")
+
+
+def test_microsoft_payload():
+    p = microsoft.payload(["a@b.fr"], "Objet", "Corps", b"%PDF-1", "F.pdf")
+    assert p["saveToSentItems"] is True
+    assert p["message"]["toRecipients"] == [{"emailAddress": {"address": "a@b.fr"}}]
+    [att] = p["message"]["attachments"]
+    assert att["name"] == "F.pdf" and base64.b64decode(att["contentBytes"]) == b"%PDF-1"
+    assert "attachments" not in microsoft.payload(["a@b.fr"], "s", "b", None, "")["message"]
+
+
+def test_microsoft_send_through_graph(monkeypatch, fake_smtp):
+    calls = []
+    monkeypatch.setattr(microsoft, "_token", lambda cid, user: calls.append((cid, user)) or "TOKEN")
+
+    class Resp:
+        status = 202
+        def __enter__(self): return self
+        def __exit__(self, *e): return False
+
+    def urlopen(req, timeout=None):
+        calls.append((req.full_url, req.get_header("Authorization"), json.loads(req.data)))
+        return Resp()
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    s = mailer.Settings("microsoft", username="me@hotmail.fr", client_id="my-app-id")
+    assert s.configured and s.oauth
+    mailer.save(s)
+    mailer.send(mail.Draft("a@b.fr", "Objet", "Corps"), "fiche@example.com", b"%PDF", "F.pdf")
+    assert calls[0] == ("my-app-id", "me@hotmail.fr")
+    url, auth, body = calls[1]
+    assert url == microsoft.GRAPH_SEND and auth == "Bearer TOKEN" and body["message"]["subject"] == "Objet"
+    assert not fake_smtp.sent
+
+
+def test_microsoft_errors_become_mail_errors(monkeypatch):
+    real_token = microsoft._token
+
+    def boom(*a):
+        raise microsoft.MicrosoftError("Connexion Microsoft expirée")
+    monkeypatch.setattr(microsoft, "_token", boom)
+    with pytest.raises(mailer.MailError, match="expirée"):
+        mailer.send(mail.Draft("a@b.fr", "s", "b"), "", settings=mailer.Settings("microsoft", username="me@x.fr",
+                                                                                  client_id="id"))
+    monkeypatch.setattr(microsoft, "_token", real_token)  # undo() would also drop the data-dir sandbox
+    with pytest.raises(mailer.MailError, match="ID d'application"):
+        mailer.send(mail.Draft("a@b.fr", "s", "b"), "", settings=mailer.Settings("microsoft", username="me@x.fr"))

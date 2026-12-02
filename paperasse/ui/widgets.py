@@ -48,7 +48,8 @@ def email_panel(doc, draft: mail.Draft, key: str, on_sent=None) -> None:
     sender = doc.seller.get("email", "")
     settings = mailer.load()
     if settings.configured:
-        if st.button(f"Envoyer avec le PDF depuis {sender or settings.username}", type="primary",
+        shown = settings.username if settings.oauth else sender or settings.username
+        if st.button(f"Envoyer avec le PDF depuis {shown}", type="primary",
                      icon=":material/send:", key=f"{key}_send", disabled=not mailer.recipients(to)):
             try:
                 with st.spinner("Envoi en cours…"):

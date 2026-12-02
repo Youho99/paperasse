@@ -4,3 +4,5 @@ factur-x>=7.3,<8
 pypdf>=4.0
 pillow>=10.0
 keyring>=25
+msal>=1.31
+msal-extensions>=1.2

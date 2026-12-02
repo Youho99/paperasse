@@ -31,7 +31,7 @@ Tout tourne sur ton ordinateur. Aucune donnée n'est envoyée nulle part (seule 
   - Estimation des cotisations, ACRE comprise (réduction et date de fin calculées depuis la date de début d'activité).
   - Tu marques chaque déclaration comme faite (date et montant facultatifs) : le rappel disparaît du tableau de bord.
 - **Facturation récurrente** : par client, une règle du type « tous les mois, facturer 350 € ». L'app le rappelle dans « À faire » et pré-remplit le brouillon ; rien n'est émis ni envoyé automatiquement.
-- **Envoi par email** en un clic depuis ton adresse, facture jointe : configure ta messagerie une fois dans « Mon compte → Envoi des emails » (Gmail / Google Workspace, OVHcloud, Infomaniak, IONOS, Orange, Free, La Poste ou n'importe quel serveur SMTP). Le mot de passe (pour Gmail, un mot de passe d'application) est rangé dans le gestionnaire d'identification de Windows, jamais dans les fichiers de l'app. La facture passe en « envoyée » et la relance est enregistrée automatiquement. Outlook / Microsoft 365 pas encore pris en charge.
+- **Envoi par email** en un clic depuis ton adresse, facture jointe : configure ta messagerie une fois dans « Mon compte → Envoi des emails » (Gmail / Google Workspace, Outlook / Hotmail / Microsoft 365, OVHcloud, Infomaniak, IONOS, Orange, Free, La Poste ou n'importe quel serveur SMTP). Le mot de passe (pour Gmail, un mot de passe d'application) est rangé dans le gestionnaire d'identification de Windows, jamais dans les fichiers de l'app. La facture passe en « envoyée » et la relance est enregistrée automatiquement. Pour Outlook / Microsoft 365, pas de mot de passe : une connexion unique sur la page Microsoft (expérimental, voir « Envoi avec un compte Microsoft »).
   - Sans configuration : brouillon `.eml` avec la facture déjà jointe (Outlook, Thunderbird, Mail…), ou ouverture de Gmail directement sur le compte de ta fiche (texte pré-rempli, PDF à joindre). Le bouton « Ouvrir ma messagerie » (lien `mailto:`) ne peut pas choisir l'expéditeur : il utilise le compte par défaut de l'ordinateur.
 - **Relances d'impayés** : relance amiable, deuxième relance, mise en demeure, avec calcul des pénalités de retard (3 × taux d'intérêt légal) et de l'indemnité de 40 €.
 - **Suivi des envois** : chaque facture émise reste dans « À faire » tant qu'elle n'est pas marquée comme envoyée.
@@ -99,6 +99,16 @@ Pour mettre les données ailleurs, définis la variable d'environnement `PAPERAS
 L'app n'écoute que sur `localhost` : elle n'est pas accessible depuis le réseau. La télémétrie de Streamlit est désactivée (voir `.streamlit/config.toml`).
 
 ⚠️ Les factures doivent être conservées **10 ans**. Fais des sauvegardes (page « Sauvegarde ») et copie-les hors de ton PC.
+
+## Envoi avec un compte Microsoft
+
+> ⚠️ **Expérimental** : cette partie n'a pas encore été testée avec un vrai compte Microsoft. Fais un email de test (Mon compte → Envoi des emails) avant de t'en servir pour une facture, et signale tout problème dans une issue.
+
+Microsoft n'accepte plus les mots de passe pour envoyer des emails depuis une application : Paperasse ouvre la page de connexion Microsoft dans ton navigateur, une seule fois, et n'a jamais accès à ton mot de passe. La connexion est gardée dans `.data/microsoft_token.bin`, chiffré pour ta session Windows. Les emails partent par Microsoft Graph et une copie est rangée dans « Éléments envoyés ».
+
+Pour cela, Paperasse doit être déclaré chez Microsoft, ce qui donne un **ID d'application** (pas un secret). Les étapes détaillées s'affichent dans l'app, sous le champ « ID d'application ».
+
+**Qui peut faire cette déclaration ?** Un compte Microsoft 365 **d'entreprise ou d'école**, ou son administrateur. Avec un compte Hotmail / Outlook.com **personnel**, Microsoft refuse (erreur `AADSTS90123`) tant qu'on n'a pas ouvert un compte Azure, qui demande une carte bancaire. Pour une adresse personnelle, le plus simple reste d'envoyer depuis une autre messagerie (Gmail, OVHcloud…) ou d'utiliser les boutons d'envoi manuel.
 
 ## Limites connues
 
