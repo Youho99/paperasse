@@ -100,3 +100,45 @@ def test_category_must_be_chosen_when_ape_is_inconclusive(monkeypatch):
     at.segmented_control(key="ob_frequency").set_value("monthly").run()
     next(b for b in at.button if b.label == "Continuer").click().run()
     assert any("ton activité" in e.value for e in at.error)
+
+
+def test_directory_start_date_is_the_current_establishment(monkeypatch):
+    """An individual keeps one SIREN for life: a restarted activity starts with its new establishment."""
+    import json
+    import urllib.request
+
+    payload = {"results": [{"siren": "123456782", "nom_complet": "X", "etat_administratif": "A",
+                            "date_creation": "2021-08-20", "siege": {"date_creation": "2025-11-17"}}]}
+
+    class Resp:
+        def __enter__(self): return self
+        def __exit__(self, *e): return False
+        def read(self, *a): return json.dumps(payload).encode()
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: Resp())
+    assert sirene.search("123456782")[0].created == "2025-11-17"
+
+
+def test_urssaf_step_finds_start_date_from_siret(my_account, monkeypatch):
+    my_account.activity_start = ""
+    account.save(my_account)
+    company = sirene.Company("732829320", "X", "", "", "", "", True, created="2025-11-17")
+    monkeypatch.setattr(sirene, "search", lambda query, limit=5, timeout=8.0: [company])
+    at = _app().run()
+    next(b for b in at.button if b.label == "Retrouver avec mon SIRET").click().run()
+    assert not at.exception and account.load().activity_start == "2025-11-17"
+    assert at.title[0].value == "Premiers pas"  # the guide stays open until it is finished
+    assert at.date_input[0].value == date(2025, 11, 17)
+
+
+def test_existing_account_must_confirm_frequency(my_account):
+    my_account.frequency_confirmed = False
+    account.save(my_account)
+    at = _app().run()
+    assert at.title[0].value == "Premiers pas" and "Étape 2 sur 4" in at.get("progress")[0].proto.text
+    at.segmented_control(key="ob_frequency").set_value("monthly").run()
+    if at.selectbox[0].value is None:  # activity not confirmed yet in this test account
+        at.selectbox[0].set_value("bnc").run()
+    next(b for b in at.button if b.label == "Continuer").click().run()
+    assert not at.exception and account.load().frequency_confirmed
+    assert "Étape 4 sur 4" in at.get("progress")[0].proto.text  # bank already filled: straight to the summary

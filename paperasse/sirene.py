@@ -21,7 +21,7 @@ class Company:
     postcode: str
     city: str
     active: bool
-    created: str = ""  # ISO date the company was created: start of activity for a micro-entrepreneur
+    created: str = ""  # ISO start of the current activity (see search())
     naf: str = ""  # APE code
     artisan: bool = False  # registered in the Répertoire des métiers
     vat_number: str = ""
@@ -93,7 +93,9 @@ def search(query: str, limit: int = 5, timeout: float = 8.0) -> list[Company]:
             postcode=siege.get("code_postal") or "",
             city=nice_case(siege.get("libelle_commune") or ""),
             active=r.get("etat_administratif") == "A",
-            created=r.get("date_creation") or "",
+            # An individual keeps one SIREN for life: after a previous activity, the company date (unité légale)
+            # is the first one ever. The current activity starts with its establishment (siège).
+            created=siege.get("date_creation") or r.get("date_creation") or "",
             naf=siege.get("activite_principale") or r.get("activite_principale") or "",
             artisan=bool(siege.get("activite_principale_registre_metier")),
             vat_number=next(iter(r.get("tva") or []), "") or "",

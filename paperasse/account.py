@@ -104,6 +104,8 @@ class Account:
         out = self.problems()
         if not self.activity_start:
             out.append("Date de début d'activité manquante")
+        if not self.frequency_confirmed:
+            out.append("Fréquence de déclaration URSSAF (mensuelle ou trimestrielle) à choisir")
         return out
 
 

@@ -12,15 +12,17 @@ from paperasse.validators import format_iban
 
 STEPS = ["Ton entreprise", "URSSAF", "Banque", "C'est prêt"]
 FREQUENCIES = {"monthly": "Tous les mois", "quarterly": "Tous les trimestres"}
-FINISH_KEY = "onboarding_finish"  # keeps this page in the menu for the summary step, once the account is complete
+# Set while the guide is open: the menu must not switch to the full app in the middle of it (e.g. as soon as the
+# start date is found), only on "Ouvrir Paperasse".
+FINISH_KEY = "onboarding_active"
 
 
 def _first_step(acc: account.Account) -> int:
     if any(not str(getattr(acc, f)).strip() for f in ("name", "address_line1", "postcode", "city", "siret")):
         return 0
-    if not acc.activity_start:
+    if not (acc.activity_start and acc.frequency_confirmed):
         return 1
-    return 2
+    return 2 if acc.setup_missing() else 3
 
 
 def _go(step: int) -> None:
@@ -116,12 +118,43 @@ def _company_step(acc: account.Account) -> None:
             _go(1)
 
 
+def _start_from_siret(acc: account.Account) -> None:
+    """Start of activity = creation of the current establishment in the public directory (not the first invoice)."""
+    if acc.activity_start or not acc.siret:
+        return
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.caption("Ce n'est pas la date de ta première facture : c'est le démarrage officiel de ta micro-entreprise "
+                   "(INSEE / URSSAF).", width="stretch")
+        if not st.button("Retrouver avec mon SIRET", icon=":material/search:", type="primary"):
+            return
+    try:
+        found = sirene.search(acc.siret, 1)
+    except (OSError, ValueError):
+        st.error("Annuaire des entreprises injoignable : saisis la date à la main.")
+        return
+    if not (found and found[0].created):
+        st.warning("Date introuvable dans l'annuaire : elle figure sur ton avis de situation SIRENE (INSEE) "
+                   "ou ton attestation d'immatriculation URSSAF.")
+        return
+    acc.activity_start = found[0].created
+    account.save(acc)
+    # Streamlit keeps a widget's value when only its default changes: set the input itself
+    st.session_state["ob_start"] = date.fromisoformat(acc.activity_start)
+    st.toast(f"Date trouvée : {date.fromisoformat(acc.activity_start):%d/%m/%Y}", icon=":material/check:")
+    st.rerun()
+
+
 def _urssaf_step(acc: account.Account) -> None:
     st.markdown("Ces réglages servent à calculer tes cotisations et à te rappeler tes déclarations.")
-    start = st.date_input("Date de début d'activité *", date.fromisoformat(acc.activity_start)
-                          if acc.activity_start else None, format="DD/MM/YYYY", max_value=date.today(),
-                          help="Date de création de ta micro-entreprise (sur ton avis de situation SIRENE ou "
-                               "ton attestation URSSAF). Retrouvée automatiquement depuis le SIRET si possible.")
+    _start_from_siret(acc)
+    if "ob_start" not in st.session_state:
+        st.session_state["ob_start"] = date.fromisoformat(acc.activity_start) if acc.activity_start else None
+    start = st.date_input("Date de début d'activité *", key="ob_start", format="DD/MM/YYYY", max_value=date.today(),
+                          min_value=date(2000, 1, 1),
+                          help="Démarrage officiel de ta micro-entreprise, pas ta première facture. Elle figure "
+                               "sur ton avis de situation SIRENE (INSEE) ou ton attestation URSSAF. Si tu as déjà eu "
+                               "une activité avant, c'est la date de la reprise (création de ton établissement "
+                               "actuel), pas celle de ton numéro SIREN.")
     keys = list(rules.CATEGORIES)
     known = checklist.is_done("urssaf_category")  # from the APE code, or confirmed by the user
     category = st.selectbox("Activité *", keys, keys.index(acc.category) if known else None,
@@ -160,7 +193,7 @@ def _urssaf_step(acc: account.Account) -> None:
             acc.activity_start, acc.declaration_frequency, acc.frequency_confirmed = start.isoformat(), frequency, True
             acc.acre, acc.versement_liberatoire = acre, vl
             account.save(acc)
-            _go(2)
+            _go(2 if acc.setup_missing() else 3)  # bank already filled (existing account): straight to the summary
 
 
 def _bank_step(acc: account.Account) -> None:
@@ -184,7 +217,6 @@ def _bank_step(acc: account.Account) -> None:
         if problems:
             st.error("À corriger :\n\n- " + "\n- ".join(problems))
             return
-        st.session_state[FINISH_KEY] = True
         _go(3)
 
 
@@ -204,8 +236,8 @@ def _done_step(acc: account.Account) -> None:
 def render():
     acc = account.load()
     st.title("Bienvenue dans Paperasse" if not acc.name else "Premiers pas")
-    step = st.session_state.setdefault("onboarding_step", 3 if st.session_state.get(FINISH_KEY)
-                                       else _first_step(acc))
+    st.session_state[FINISH_KEY] = True
+    step = st.session_state.setdefault("onboarding_step", _first_step(acc))
     if step == 0 and not acc.name:
         st.markdown("Paperasse t'aide à faire tes **factures**, tenir ton **livre des recettes** et ne rater aucune "
                     "**déclaration URSSAF**. Tout reste sur ton ordinateur.\n\n"
