@@ -43,11 +43,16 @@ def email_panel(doc, draft: mail.Draft, key: str) -> None:
     body = st.text_area("Message", draft.body, height=220, key=f"{key}_body")
     edited = mail.Draft(to, subject, body)
     pdf = config.data_dir() / doc.pdf_path
+    sender = doc.seller.get("email", "")
     with st.container(horizontal=True):
         st.download_button(
-            "Brouillon d'email avec PDF (.eml)", mail.eml(edited, doc.seller.get("email", ""), pdf.read_bytes(), pdf.name),
+            "Brouillon d'email avec PDF (.eml)", mail.eml(edited, sender, pdf.read_bytes(), pdf.name),
             file_name=f"{pdf.stem}.eml", mime="message/rfc822", icon=":material/attach_email:", key=f"{key}_eml",
             help="S'ouvre dans Outlook / Thunderbird / Mail avec la facture déjà jointe.",
         )
-        st.link_button("Ouvrir ma messagerie", mail.mailto(edited), icon=":material/mail:",
-                       help="Texte pré-rempli ; pense à joindre le PDF (bouton « Télécharger le PDF »).")
+        st.link_button("Ouvrir dans Gmail", mail.gmail_compose(edited, sender), icon=":material/mail:",
+                       help=f"Ouvre Gmail sur le compte {sender or '(email absent de ta fiche)'}, texte pré-rempli ; "
+                            "pense à joindre le PDF (bouton « Télécharger le PDF »).")
+        st.link_button("Ouvrir ma messagerie", mail.mailto(edited), icon=":material/forward_to_inbox:",
+                       help="Messagerie par défaut de l'ordinateur : l'expéditeur est son compte par défaut, "
+                            "vérifie-le avant d'envoyer. Pense à joindre le PDF.")

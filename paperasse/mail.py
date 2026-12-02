@@ -1,6 +1,7 @@
 """Email drafts, without any mail server or password.
 
 - .eml file: a ready-to-send draft with the PDF attached (opens in Outlook, Thunderbird, Apple Mail...).
+- Gmail compose link: opens the right Gmail account with the text pre-filled (PDF attached by hand).
 - mailto: link: opens the default mail app with the text pre-filled (the PDF must be attached by hand).
 """
 import urllib.parse
@@ -71,5 +72,14 @@ def eml(draft: Draft, sender: str, attachment: bytes, filename: str) -> bytes:
 
 
 def mailto(draft: Draft) -> str:
+    """mailto: cannot choose the sender: the mail app opens its default account."""
     query = urllib.parse.urlencode({"subject": draft.subject, "body": draft.body}, quote_via=urllib.parse.quote)
     return f"mailto:{urllib.parse.quote(draft.to, safe='@,')}?{query}"
+
+
+def gmail_compose(draft: Draft, sender: str) -> str:
+    """Gmail web compose window, opened in the `sender` account (authuser accepts an email address)."""
+    params = {"view": "cm", "fs": "1", "to": draft.to, "su": draft.subject, "body": draft.body}
+    if sender:
+        params = {"authuser": sender, **params}
+    return "https://mail.google.com/mail/?" + urllib.parse.urlencode(params, quote_via=urllib.parse.quote)

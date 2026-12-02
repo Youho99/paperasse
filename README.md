@@ -31,7 +31,7 @@ Tout tourne sur ton ordinateur. Aucune donnée n'est envoyée nulle part (seule 
   - Estimation des cotisations, ACRE comprise (réduction et date de fin calculées depuis la date de début d'activité).
   - Tu marques chaque déclaration comme faite (date et montant facultatifs) : le rappel disparaît du tableau de bord.
 - **Facturation récurrente** : par client, une règle du type « tous les mois, facturer 350 € ». L'app le rappelle dans « À faire » et pré-remplit le brouillon ; rien n'est émis ni envoyé automatiquement.
-- **Envoi par email** sans configuration : brouillon `.eml` avec la facture déjà jointe (Outlook, Thunderbird, Mail…) ou ouverture de ta messagerie avec le texte pré-rempli.
+- **Envoi par email** sans configuration : brouillon `.eml` avec la facture déjà jointe (Outlook, Thunderbird, Mail…) ou ouverture de Gmail directement sur le compte de ta fiche vendeur (texte pré-rempli). Le bouton « Ouvrir ma messagerie » (lien `mailto:`) ne peut pas choisir l'expéditeur : il utilise le compte par défaut de l'ordinateur.
 - **Relances d'impayés** : relance amiable, deuxième relance, mise en demeure, avec calcul des pénalités de retard (3 × taux d'intérêt légal) et de l'indemnité de 40 €.
 - **Suivi des envois** : chaque facture émise reste dans « À faire » tant qu'elle n'est pas marquée comme envoyée.
 - **Déclaration de revenus** : la case de la 2042-C-PRO à remplir (5HQ, 5KP…) et le montant à reporter, avec le revenu imposable estimé.

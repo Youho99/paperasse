@@ -14,3 +14,10 @@ def test_invoice_email_draft_and_eml(make_draft):
     [attachment] = [p for p in msg.walk() if p.get_filename()]
     assert attachment.get_payload(decode=True) == pdf
     assert mail.mailto(mail.Draft("a@b.fr", "Objet é", "x y")).startswith("mailto:a@b.fr?subject=Objet%20%C3%A9")
+
+
+def test_gmail_compose_targets_sender_account():
+    url = mail.gmail_compose(mail.Draft("a@b.fr", "Objet é", "x y"), "pro@example.com")
+    assert url.startswith("https://mail.google.com/mail/?authuser=pro%40example.com&view=cm")
+    assert "to=a%40b.fr" in url and "su=Objet%20%C3%A9" in url and "body=x%20y" in url
+    assert "authuser" not in mail.gmail_compose(mail.Draft("a@b.fr", "s", "b"), "")
